@@ -11,8 +11,9 @@ module.exports = async function handler(req, res) {
   const district = ['kampus', 'cbd', 'industri', 'heritage'].includes(body.district) ? body.district : 'kampus';
   const style = ['tegas', 'santai', 'kekeluargaan'].includes(body.style) ? body.style : 'kekeluargaan';
   const avatar = body.avatar && typeof body.avatar === 'object' ? body.avatar : {};
+  const preferredCode = sanitizeText(body.preferredCode || '', 12).toUpperCase();
 
-  // Cek apakah profil sudah ada
+  // 1. Jika profil sudah ada di database, kembalikan juragan_code ASLI dari database
   const existing = await sbAdmin(`profiles?id=eq.${auth.user.id}&select=*`);
   if (existing.ok && Array.isArray(existing.data) && existing.data.length > 0) {
     const upd = await sbAdmin(`profiles?id=eq.${auth.user.id}`, {
@@ -22,9 +23,12 @@ module.exports = async function handler(req, res) {
     return sendJson(res, 200, { profile: upd.data?.[0] || existing.data[0], created: false });
   }
 
-  // Buat profil baru dengan Kode Juragan unik
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const code = generateJuraganCode();
+  // 2. Jika profil belum ada, coba daftarkan preferredCode klien dulu (jika format JK-XXXX valid), lalu fallback acak
+  const candidates = [];
+  if (/^JK-[A-Z0-9]{4}$/.test(preferredCode)) candidates.push(preferredCode);
+  for (let i = 0; i < 5; i++) candidates.push(generateJuraganCode());
+
+  for (const code of candidates) {
     const created = await sbAdmin('profiles', {
       method: 'POST',
       body: {
@@ -37,9 +41,9 @@ module.exports = async function handler(req, res) {
         avatar_json: avatar
       }
     });
-    if (created.ok) {
-      return sendJson(res, 201, { profile: created.data?.[0], created: true });
+    if (created.ok && created.data?.[0]) {
+      return sendJson(res, 201, { profile: created.data[0], created: true });
     }
   }
-  return sendJson(res, 500, { error: 'Gagal membuat Kode Juragan unik. Coba lagi.' });
+  return sendJson(res, 500, { error: 'Gagal menyimpan profil Juragan ke database Supabase.' });
 };

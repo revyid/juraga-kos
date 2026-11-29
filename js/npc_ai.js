@@ -225,7 +225,8 @@
             if (a.path.length === 0) {
               if (a.kind === 'temp_courier') { this.agents.splice(i, 1); continue; }
               a.state = 'IDLE'; a.waitTimer = 2.0 + Math.random() * 3.0;
-              if (Math.random() < 0.28 && !a.bubble) { a.bubble = this.nextUniqueDialogue(G); a.bubbleTimer = 3.4; }
+              const anyBubble = this.agents.some(x => x.bubble);
+              if (!anyBubble && Math.random() < 0.28 && !a.bubble) { a.bubble = this.nextUniqueDialogue(G); a.bubbleTimer = 3.2; }
             }
           } else { a.x += (dx / dist) * step; a.y += (dy / dist) * step; }
         } else {
@@ -241,10 +242,9 @@
       for (let i = 0; i < this.agents.length; i++) {
         for (let j = i + 1; j < this.agents.length; j++) {
           const a = this.agents[i], b = this.agents[j];
-          if (a.state === 'IDLE' && b.state === 'IDLE' && !a.bubble && !b.bubble) {
+          if (a.state === 'IDLE' && b.state === 'IDLE' && !this.agents.some(x => x.bubble)) {
             if (Math.hypot(a.x - b.x, a.y - b.y) < 1.15 && Math.random() < 0.015) {
-              a.bubble = this.nextUniqueDialogue(G); a.bubbleTimer = 3.5;
-              b.bubble = 'Betul banget!'; b.bubbleTimer = 2.8;
+              a.bubble = this.nextUniqueDialogue(G); a.bubbleTimer = 3.2;
             }
           }
         }

@@ -847,134 +847,100 @@
   }
 
   function drawKosBuilding(opts) {
-    const {
-      gx, gy, floors, theme, wallColor, roofColor, accentColor,
-      night, label, onlineDot, isNeighbor, buildingRef
-    } = opts;
+    const gx = opts.gx, gy = opts.gy;
+    const unlockedFloors = Math.max(1, opts.floors || 1);
+    const totalShownFloors = opts.isNeighbor ? unlockedFloors : Math.max(4, unlockedFloors);
+    const floorH = 26;
+    const w = 2.6, h = 2.0;
+    const wallBase = opts.wallColor || '#A7D7C5';
+    const wallLeft = shadeColor(wallBase, -12);
+    const wallRight = shadeColor(wallBase, -24);
+    const roofCol = opts.roofColor || '#D9532F';
+    const night = opts.night;
 
-    const w = 2;
-    const h = 2;
-    const fCount = Math.max(1, Math.min(6, Math.round(floors || 1)));
-    const floorH = 22;
-    const totalWallH = fCount * floorH;
-    const wallLeft = wallColor || theme.kosWall;
-    const wallRight = shadeHex(wallLeft, -0.14);
-    const wallTop = shadeHex(wallLeft, 0.05);
-    const roofCol = roofColor || theme.kosRoof;
-    const accent = accentColor || theme.kosAccent;
+    // Ground concrete plinth & green lawn apron
+    drawIsoDiamond(gx - 0.15, gy - 0.15, w + 0.3, h + 0.3, '#CBD5E1', '#94A3B8', 1);
 
-    // Ground courtyard pad & soft shadow
-    drawIsoDiamond(gx - 0.04, gy - 0.04, w + 0.08, h + 0.08, 'rgba(15, 23, 42, 0.12)');
-    drawIsoBox(gx + 0.06, gy + 0.06, w - 0.12, h - 0.12, 0, 4, '#CBD5E1', '#94A3B8', '#64748B');
+    for (let f = 0; f < totalShownFloors; f++) {
+      const z0 = f * floorH;
+      const locked = !opts.isNeighbor && (f >= unlockedFloors);
+      const cTop = locked ? '#94A3B8' : '#E2E8F0';
+      const cLeft = locked ? '#7D9B93' : wallLeft;
+      const cRight = locked ? '#69857D' : wallRight;
 
-    // Draw each floor stacked cleanly
-    for (let fl = 0; fl < fCount; fl++) {
-      const z0 = 4 + fl * floorH;
-      drawIsoBox(
-        gx + 0.1, gy + 0.1, w - 0.2, h - 0.2,
-        z0, floorH,
-        wallTop, wallLeft, wallRight,
-        'rgba(15, 23, 42, 0.12)'
-      );
+      // Main floor slab + walls
+      drawIsoBox(gx, gy, w, h, z0, floorH, cTop, cLeft, cRight, '#334155');
 
-      // Floor divider trim / balcony ledge
-      if (fl > 0) {
-        drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0, 1, z0, z0 + 2.4, accent);
-        drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0, 1, z0, z0 + 2.4, shadeHex(accent, -0.18));
+      // Balcony railing along right-front face
+      const b1 = gridToWorld(gx, gy + h, z0 + 9);
+      const b2 = gridToWorld(gx + w, gy + h, z0 + 9);
+      ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(b1.x, b1.y); ctx.lineTo(b2.x, b2.y); ctx.stroke();
+      for (let r = 0; r <= 8; r++) {
+        const t = r / 8;
+        const pTop = gridToWorld(gx + w * t, gy + h, z0 + 9);
+        const pBot = gridToWorld(gx + w * t, gy + h, z0 + 1);
+        ctx.beginPath(); ctx.moveTo(pTop.x, pTop.y); ctx.lineTo(pBot.x, pBot.y); ctx.stroke();
       }
 
-      // District facade texture details
-      if (theme.id === 'industri') {
-        // Exposed brick horizontal courses
-        for (let b = 5; b < floorH; b += 6) {
-          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.02, 0.98, z0 + b, z0 + b + 0.8, 'rgba(124, 45, 18, 0.22)');
-          drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.02, 0.98, z0 + b, z0 + b + 0.8, 'rgba(67, 20, 7, 0.24)');
+      // External concrete staircase on left side (like reference image_e41245.png!)
+      const st1 = gridToWorld(gx - 0.25, gy + 0.2, z0);
+      const st2 = gridToWorld(gx - 0.25, gy + h - 0.2, z0 + floorH);
+      ctx.strokeStyle = '#64748B'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.moveTo(st1.x, st1.y); ctx.lineTo(st2.x, st2.y); ctx.stroke();
+      ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 1.2;
+      ctx.beginPath(); ctx.moveTo(st1.x, st1.y - 7); ctx.lineTo(st2.x, st2.y - 7); ctx.stroke();
+
+      // 3 room bays along the front-right wall (doors + windows)
+      for (let bay = 0; bay < 3; bay++) {
+        const u0 = 0.08 + bay * 0.30;
+        const uDoor = u0 + 0.16;
+        // Window
+        drawRightWallQuad(gx, gy, w, h, u0, u0 + 0.13, z0 + 8, z0 + 20, locked ? '#334155' : (night ? '#FDE68A' : '#E0F2FE'), '#1E293B');
+        // Door
+        drawRightWallQuad(gx, gy, w, h, uDoor, uDoor + 0.09, z0 + 2, z0 + 20, locked ? '#475569' : '#7C2D12', '#1E293B');
+
+        if (locked) {
+          // Crossed wooden planks X over locked windows (exact reference detail!)
+          const wa = gridToWorld(gx + w * u0, gy + h, z0 + 20);
+          const wb = gridToWorld(gx + w * (u0 + 0.13), gy + h, z0 + 8);
+          const wc = gridToWorld(gx + w * u0, gy + h, z0 + 8);
+          const wd = gridToWorld(gx + w * (u0 + 0.13), gy + h, z0 + 20);
+          ctx.strokeStyle = '#78350F'; ctx.lineWidth = 2.2;
+          ctx.beginPath(); ctx.moveTo(wa.x, wa.y); ctx.lineTo(wb.x, wb.y); ctx.moveTo(wc.x, wc.y); ctx.lineTo(wd.x, wd.y); ctx.stroke();
+        } else if (f === 0) {
+          // Open cutaway floor 1 hint: tiny bed visible inside window glow
+          const bedP = gridToWorld(gx + w * (u0 + 0.06), gy + h, z0 + 11);
+          ctx.fillStyle = '#D9532F';
+          ctx.fillRect(bedP.x - 4, bedP.y - 2, 8, 4);
         }
-      } else if (theme.id === 'cbd') {
-        // Glass-concrete curtain band
-        const glassCol = night ? 'rgba(56, 189, 248, 0.35)' : 'rgba(14, 165, 233, 0.26)';
-        drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.05, 0.95, z0 + 5, z0 + floorH - 4, glassCol);
-        drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.05, 0.95, z0 + 5, z0 + floorH - 4, shadeHex('#0284C7', -0.15));
       }
 
-      // Windows on Left & Right faces (3 windows per side; floor 0 center has entrance door)
-      for (let wi = 0; wi < 3; wi++) {
-        const u0 = 0.10 + wi * 0.30;
-        const u1 = u0 + 0.20;
-        const lit = night && ((fl + wi + Math.floor(gx)) % 4 !== 0);
-        const winFill = lit ? '#FEF08A' : (theme.id === 'cbd' ? '#38BDF8' : '#475569');
-        const winStroke = lit ? '#F59E0B' : 'rgba(15, 23, 42, 0.35)';
-
-        // Left face: main entrance door on floor 0 middle
-        if (fl === 0 && wi === 1) {
-          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0, u1, z0, z0 + 14, '#78350F', '#451A03');
-          // Awning over entrance
-          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0 - 0.04, u1 + 0.04, z0 + 14, z0 + 16.5, accent);
-        } else {
-          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0, u1, z0 + 6, z0 + 16, winFill, winStroke);
-        }
-
-        // Right face windows
-        const litR = night && ((fl * 2 + wi + 1) % 3 !== 0);
-        const winFillR = litR ? '#FDE047' : (theme.id === 'cbd' ? '#0284C7' : '#334155');
-        drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0, u1, z0 + 6, z0 + 16, winFillR, winStroke);
+      // Floating "TERKUNCI · LANTAI X" tag on next unlockable floor!
+      if (locked && f === unlockedFloors) {
+        const lp = gridToWorld(gx + w * 0.55, gy + h, z0 + 14);
+        drawWorldLabel(lp.x, lp.y, `TERKUNCI · LANTAI ${f + 1}`, 'rgba(30,41,59,0.9)', '#F8FAFC', '#FACC15');
       }
     }
 
-    // Roof geometry based on district architectural style
-    const roofBaseZ = 4 + totalWallH;
-    let roofH = 18;
-    if (theme.id === 'heritage') {
-      // Classic Javanese two-tier Limasan roof
-      drawLimasanRoof(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 13, roofCol, 0.24);
-      drawLimasanRoof(gx + 0.38, gy + 0.38, w - 0.76, h - 0.76, roofBaseZ + 11, 13, shadeHex(roofCol, 0.06), 0.42);
-      roofH = 26;
-    } else if (theme.id === 'cbd') {
-      // Flat glass-concrete parapet with rooftop mechanical/lounge penthouse
-      drawIsoBox(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 5, roofCol, shadeHex(roofCol, -0.15), shadeHex(roofCol, -0.25));
-      drawIsoBox(gx + 0.45, gy + 0.45, 0.85, 0.85, roofBaseZ + 5, 9, '#CBD5E1', '#64748B', '#475569');
-      // Accent beacon stripe
-      drawLeftWallQuad(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, 0, 1, roofBaseZ + 2, roofBaseZ + 4, accent);
-      drawRightWallQuad(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, 0, 1, roofBaseZ + 2, roofBaseZ + 4, accent);
-      roofH = 15;
-    } else if (theme.id === 'industri') {
-      // Industrial flat-pitched metal roof with water tank
-      drawIsoBox(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 4, roofCol, '#27272A', '#18181B');
-      drawLimasanRoof(gx + 0.12, gy + 0.12, w - 0.24, h - 0.24, roofBaseZ + 4, 10, roofCol, 0.18);
-      // Orange water tank (toren air)
-      drawIsoBox(gx + 1.25, gy + 0.25, 0.4, 0.4, roofBaseZ + 6, 9, '#F97316', '#EA580C', '#C2410C');
-      roofH = 16;
-    } else {
-      // Kampus modern clean hipped roof + solar/accent trim
-      drawLimasanRoof(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 18, roofCol, 0.30);
-      roofH = 19;
-    }
+    // Roof cap
+    const zRoof = totalShownFloors * floorH;
+    drawIsoBox(gx - 0.06, gy - 0.06, w + 0.12, h + 0.12, zRoof, 6, '#CBD5E1', roofCol, shadeColor(roofCol, -18), '#334155');
 
-    const totalH = roofBaseZ + roofH;
-    if (buildingRef) {
-      recordBuildingHitbox(buildingRef, gx, gy, w, h, totalH);
-    }
+    // Top name badge
+    const topP = gridToWorld(gx + w * 0.5, gy + h * 0.5, zRoof + 16);
+    drawWorldLabel(topP.x, topP.y, opts.label || 'KOS UTAMA', opts.isNeighbor ? 'rgba(15,118,110,0.92)' : 'rgba(180,83,9,0.94)', '#FFFFFF', opts.onlineDot ? '#22C55E' : '#FACC15');
 
-    // Floating signboard label
-    const topCenter = isoToWorld(gx + 1, gy + 1);
-    if (isNeighbor) {
-      const labelY = topCenter.y - totalH - 12;
-      drawWorldLabel(
-        topCenter.x,
-        labelY,
-        label || 'Pulau Tetangga',
-        'rgba(15, 23, 42, 0.88)',
-        '#F8FAFC',
-        onlineDot ? '#22C55E' : '#94A3B8'
-      );
-      neighborBannerBox = {
-        minX: topCenter.x - 75,
-        maxX: topCenter.x + 75,
-        minY: labelY - 22,
-        maxY: labelY + totalH + 30
-      };
-    } else if (label) {
-      drawWorldLabel(topCenter.x, topCenter.y - totalH - 8, label, 'rgba(15, 23, 42, 0.80)', '#F8FAFC');
+    if (opts.buildingRef) {
+      const hitTop = gridToWorld(gx + w * 0.5, gy + h * 0.5, zRoof);
+      const hitBot = gridToWorld(gx + w * 0.5, gy + h * 0.5, 0);
+      buildingHitboxes.push({
+        building: opts.buildingRef,
+        x: Math.min(hitTop.x, hitBot.x) - 52,
+        y: hitTop.y - 16,
+        w: 104,
+        h: Math.abs(hitBot.y - hitTop.y) + 46
+      });
     }
   }
 
@@ -1805,6 +1771,65 @@
         });
       }
 
+      // === PUBLIC URBAN LANDMARKS, TREES & AVENUE TRAFFIC (So the city looks ALIVE & DENSE!) ===
+      const distId = G.district || 'kampus';
+      const civicName = distId === 'cbd' ? 'Menara Finansial' : distId === 'industri' ? 'Kawasan Pabrik' : distId === 'heritage' ? 'Galeri Heritage' : 'Univ. Nusantara';
+      // Clickable DIJUAL Kavling Plots (tap directly on map to buy & build!)
+      const kavlingSlots = [
+        { id: 'kav_taman', type: 'taman_gazebo', x: 2, y: 4, label: 'DIJUAL · Taman (850rb)' },
+        { id: 'kav_warkop', type: 'warkop', x: 8, y: 8, label: 'DIJUAL · Warkop (1,4jt)' },
+        { id: 'kav_laundry', type: 'laundry', x: 10, y: 8, label: 'DIJUAL · Laundry (1,2jt)' },
+        { id: 'kav_mini', type: 'minimarket', x: 4, y: 8, label: 'DIJUAL · Minimarket (2,2jt)' },
+        { id: 'kav_satpam', type: 'pos_satpam', x: 8, y: 2, label: 'DIJUAL · Pos Satpam (950rb)' }
+      ];
+      for (let k = 0; k < kavlingSlots.length; k++) {
+        const kv = kavlingSlots[k];
+        const built = (G.buildings || []).some(b => b.type === kv.type);
+        if (!built) {
+          renderQueue.push({ kind: 'kavling_for_sale', depth: kv.x + kv.y + 0.05, data: kv });
+        }
+      }
+      // Dense Indonesian Perumahan houses & Lapangan Futsal (like reference image_e41241.png!)
+      const perumahan = [
+        { x: 2, y: 0, roof: '#DC2626' }, { x: 4, y: 0, roof: '#0284C7' },
+        { x: 2, y: 11, roof: '#D97706' }, { x: 4, y: 11, roof: '#16A34A' }, { x: 8, y: 11, roof: '#7C3AED' }
+      ];
+      for (let i = 0; i < perumahan.length; i++) {
+        renderQueue.push({ kind: 'perumahan', depth: perumahan[i].x + perumahan[i].y + 0.8, data: perumahan[i] });
+      }
+      renderQueue.push({ kind: 'futsal', depth: 2 + 2 + 0.3, data: { x: 2, y: 2 } });
+
+      const publicLandmarks = [
+        { kind: 'pub_civic', x: 0, y: 0, label: civicName },
+        { kind: 'pub_fountain', x: 8, y: 0, label: 'Taman Kota' },
+        { kind: 'pub_mosque', x: 11, y: 0, label: 'Masjid Agung' },
+        { kind: 'pub_halte', x: 0, y: 5, label: 'Halte TransKota' },
+        { kind: 'pub_hospital', x: 0, y: 11, label: 'RS Kota' },
+        { kind: 'pub_plaza', x: 11, y: 11, label: 'City Plaza' }
+      ];
+      for (let i = 0; i < publicLandmarks.length; i++) {
+        const pl = publicLandmarks[i];
+        renderQueue.push({ kind: 'public', depth: pl.x + pl.y + 1.4, data: pl });
+      }
+      // Perimeter shade trees
+      const treeCoords = [[3, 0], [5, 0], [10, 0], [0, 3], [0, 9], [13, 3], [13, 9], [3, 13], [9, 13]];
+      for (let i = 0; i < treeCoords.length; i++) {
+        renderQueue.push({ kind: 'tree', depth: treeCoords[i][0] + treeCoords[i][1] + 0.1, data: { x: treeCoords[i][0], y: treeCoords[i][1] } });
+      }
+      // Animated vehicles cruising the main avenue (y = 6.45 & x = 6.45)
+      const tSec = animTime || 0;
+      const veh1x = (tSec * 1.4) % 13.2;
+      const veh2x = 13.2 - ((tSec * 1.05 + 5) % 13.2);
+      const veh3y = (tSec * 1.2 + 3) % 13.0;
+      renderQueue.push({ kind: 'vehicle', depth: veh1x + 6.45, data: { x: veh1x, y: 6.45, color: '#0284C7', bus: true } });
+      renderQueue.push({ kind: 'vehicle', depth: veh2x + 7.25, data: { x: veh2x, y: 7.25, color: '#D9532F', bus: false } });
+      renderQueue.push({ kind: 'vehicle', depth: 6.45 + veh3y, data: { x: 6.45, y: veh3y, color: '#F59E0B', bus: false } });
+
+      // Empty Neighbor Dock Sign when no friends added yet
+      if (!activeNeighbor) {
+        renderQueue.push({ kind: 'empty_nbr_sign', depth: 18 + 5, data: { x: 18, y: 5 } });
+      }
+
       // NPC Agents from window.JKNpcAI.agents
       const agents = (global.JKNpcAI && Array.isArray(global.JKNpcAI.agents)) ? global.JKNpcAI.agents : [];
       for (let i = 0; i < agents.length; i++) {
@@ -1865,6 +1890,88 @@
           });
         } else if (item.kind === 'neighbor_biz') {
           drawSupportBuilding(item.data, night);
+        } else if (item.kind === 'public') {
+          const pl = item.data;
+          if (pl.kind === 'pub_civic') {
+            drawIsoBox(pl.x, pl.y, 2, 2, 0, 56, '#E2E8F0', '#F8FAFC', '#CBD5E1', '#64748B');
+            drawIsoBox(pl.x + 0.15, pl.y + 0.15, 1.7, 1.7, 56, 12, mainTheme.kosAccent, mainTheme.kosRoof, '#1E293B', '#334155');
+            drawLeftWallQuad(pl.x, pl.y, 2, 2, 0.15, 0.85, 16, 44, night ? '#FDE68A' : '#93C5FD', '#475569');
+            drawRightWallQuad(pl.x, pl.y, 2, 2, 0.15, 0.85, 16, 44, night ? '#FCD34D' : '#60A5FA', '#475569');
+            const p = gridToWorld(pl.x + 1, pl.y + 1, 74);
+            drawWorldLabel(p.x, p.y, pl.label, 'rgba(30,58,138,0.92)', '#FFFFFF', '#FBBF24');
+          } else if (pl.kind === 'pub_mosque') {
+            drawIsoBox(pl.x, pl.y, 2, 2, 0, 34, '#F8FAFC', '#FFFFFF', '#E2E8F0', '#94A3B8');
+            const dm = gridToWorld(pl.x + 1, pl.y + 1, 36);
+            ctx.beginPath(); ctx.arc(dm.x, dm.y - 6, 18, Math.PI, 0); ctx.closePath();
+            ctx.fillStyle = '#0F766E'; ctx.fill(); ctx.strokeStyle = '#115E59'; ctx.lineWidth = 1.5; ctx.stroke();
+            drawIsoBox(pl.x + 1.55, pl.y + 0.1, 0.35, 0.35, 0, 58, '#0F766E', '#FFFFFF', '#CBD5E1', '#64748B');
+            const p = gridToWorld(pl.x + 1, pl.y + 1, 64);
+            drawWorldLabel(p.x, p.y, pl.label, 'rgba(15,118,110,0.92)', '#FFFFFF', '#34D399');
+          } else if (pl.kind === 'pub_fountain') {
+            drawIsoDiamond(pl.x, pl.y, 2, 2, '#86EFAC', '#4ADE80', 1);
+            const fc = gridToWorld(pl.x + 1, pl.y + 1, 2);
+            ctx.beginPath(); ctx.ellipse(fc.x, fc.y, 18, 10, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#38BDF8'; ctx.fill(); ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 2.5; ctx.stroke();
+            ctx.beginPath(); ctx.arc(fc.x, fc.y - 8 - Math.sin((animTime || 0) * 5) * 2.5, 4, 0, Math.PI * 2);
+            ctx.fillStyle = '#E0F2FE'; ctx.fill();
+            const p = gridToWorld(pl.x + 1, pl.y + 1, 22);
+            drawWorldLabel(p.x, p.y, pl.label, 'rgba(21,128,61,0.9)', '#FFFFFF', '#86EFAC');
+          } else if (pl.kind === 'pub_hospital') {
+            drawIsoBox(pl.x, pl.y, 2, 2, 0, 44, '#F1F5F9', '#FFFFFF', '#CBD5E1', '#64748B');
+            const hc = gridToWorld(pl.x + 1, pl.y + 1, 45);
+            ctx.beginPath(); ctx.ellipse(hc.x, hc.y, 14, 8, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#334155'; ctx.fill();
+            ctx.fillStyle = '#FACC15'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('H', hc.x, hc.y + 3);
+            const p = gridToWorld(pl.x + 1, pl.y + 1, 56);
+            drawWorldLabel(p.x, p.y, pl.label, 'rgba(185,28,28,0.9)', '#FFFFFF', '#FCA5A5');
+          } else if (pl.kind === 'pub_plaza') {
+            drawIsoBox(pl.x, pl.y, 2, 2, 0, 40, '#FEF3C7', '#FFFDF7', '#E7DCCB', '#92400E');
+            drawLeftWallQuad(pl.x, pl.y, 2, 2, 0.1, 0.9, 6, 20, '#38BDF8', '#0284C7');
+            drawRightWallQuad(pl.x, pl.y, 2, 2, 0.1, 0.9, 6, 20, '#D9532F', '#9A3412');
+            const p = gridToWorld(pl.x + 1, pl.y + 1, 52);
+            drawWorldLabel(p.x, p.y, pl.label, 'rgba(180,83,9,0.92)', '#FFFFFF', '#FDE68A');
+          } else if (pl.kind === 'pub_halte') {
+            drawIsoBox(pl.x, pl.y, 1.8, 0.8, 0, 16, '#0284C7', '#E0F2FE', '#BAE6FD', '#0369A1');
+            const p = gridToWorld(pl.x + 0.9, pl.y + 0.4, 24);
+            drawWorldLabel(p.x, p.y, pl.label, 'rgba(3,105,161,0.9)', '#FFFFFF', '#7DD3FC');
+          }
+        } else if (item.kind === 'kavling_for_sale') {
+          const kv = item.data;
+          drawIsoDiamond(kv.x, kv.y, 1.15, 1.15, '#D6C7A9', '#A16207', 1.6);
+          const kp = gridToWorld(kv.x + 0.58, kv.y + 0.58, 12);
+          drawWorldLabel(kp.x, kp.y, kv.label, '#FACC15', '#422006', '#EA580C');
+          buildingHitboxes.push({
+            building: { id: kv.id, type: kv.type, x: kv.x, y: kv.y, isKavlingForSale: true },
+            x: kp.x - 48, y: kp.y - 16, w: 96, h: 36
+          });
+        } else if (item.kind === 'perumahan') {
+          const ph = item.data;
+          drawIsoBox(ph.x, ph.y, 1.3, 1.3, 0, 18, '#F8FAFC', '#FFFDF7', '#E2E8F0', '#94A3B8');
+          drawLimasanRoof(ph.x - 0.05, ph.y - 0.05, 1.4, 1.4, 18, 12, ph.roof, 0.35);
+        } else if (item.kind === 'futsal') {
+          const ft = item.data;
+          drawIsoDiamond(ft.x, ft.y, 1.8, 1.3, '#16A34A', '#FFFFFF', 1.8);
+          const fc = gridToWorld(ft.x + 0.9, ft.y + 0.65, 2);
+          ctx.strokeStyle = '#FFFFFF'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.ellipse(fc.x, fc.y, 10, 5.5, 0, 0, Math.PI * 2); ctx.stroke();
+        } else if (item.kind === 'tree') {
+          const tc = gridToWorld(item.data.x + 0.5, item.data.y + 0.5, 0);
+          ctx.fillStyle = '#78350F'; ctx.fillRect(tc.x - 2.5, tc.y - 12, 5, 12);
+          ctx.beginPath(); ctx.arc(tc.x, tc.y - 18, 11, 0, Math.PI * 2); ctx.fillStyle = '#15803D'; ctx.fill();
+          ctx.beginPath(); ctx.arc(tc.x - 4, tc.y - 21, 7, 0, Math.PI * 2); ctx.fillStyle = '#22C55E'; ctx.fill();
+        } else if (item.kind === 'vehicle') {
+          const v = item.data;
+          const vc = gridToWorld(v.x, v.y, 4);
+          const w = v.bus ? 24 : 15;
+          const h = v.bus ? 11 : 8;
+          ctx.fillStyle = v.color;
+          drawRoundedRect(vc.x - w / 2, vc.y - h, w, h, 3);
+          ctx.fill();
+          ctx.fillStyle = '#E0F2FE';
+          ctx.fillRect(vc.x - w / 2 + 3, vc.y - h + 2, w - 6, 3.5);
+        } else if (item.kind === 'empty_nbr_sign') {
+          const sp = gridToWorld(item.data.x + 0.5, item.data.y + 0.5, 16);
+          drawWorldLabel(sp.x, sp.y, 'Pulau Tetangga · Undang Teman', 'rgba(35,31,32,0.84)', '#FFFDF7', '#F59E0B');
         } else if (item.kind === 'npc') {
           drawNpcAgent(item.data);
         }

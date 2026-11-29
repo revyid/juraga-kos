@@ -22,42 +22,109 @@
     setTimeout(() => { el.remove(); }, 3200);
   }
 
-  // Visual SVG Interior Renderer for Each Individual Room!
+  // Side-Cutaway 2.5D Room Interior Renderer (Front/Side View — Cozy Indonesian Boarding House Room!)
   function renderRoomInteriorSVG(room, resident) {
     const tier = global.JKData.ROOM_TIERS.find(t => t.id === room.tier) || global.JKData.ROOM_TIERS[0];
     const up = room.upgrades || {};
-    const bedColor = up.bed ? '#D9532F' : '#94A3B8';
-    const pillowColor = up.bed ? '#FFFDF7' : '#E2E8F0';
-    const acSvg = up.cooling
-      ? `<rect x="122" y="10" width="48" height="14" rx="3" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5"/><line x1="128" y1="20" x2="164" y2="20" stroke="#38BDF8" stroke-width="2"/>`
-      : `<circle cx="152" cy="24" r="9" fill="#CBD5E1" stroke="#475569" stroke-width="1.5"/><line x1="146" y1="24" x2="158" y2="24" stroke="#475569" stroke-width="1.5"/>`;
-    const bathSvg = up.bath
-      ? `<rect x="122" y="76" width="56" height="44" rx="4" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.5"/><text x="150" y="102" text-anchor="middle" font-size="9" font-weight="700" fill="#0369A1">KM Dalam</text>`
-      : `<rect x="132" y="90" width="44" height="28" rx="3" fill="#E2E8F0" stroke="#94A3B8" stroke-width="1"/><text x="154" y="107" text-anchor="middle" font-size="8" fill="#64748B">Lemari</text>`;
-    const deskSvg = up.desk
-      ? `<rect x="14" y="88" width="58" height="28" rx="3" fill="#92400E"/><rect x="28" y="92" width="24" height="14" rx="2" fill="#38BDF8" stroke="#0F172A" stroke-width="1.5"/>`
-      : `<rect x="14" y="94" width="44" height="20" rx="2" fill="#B45309"/>`;
-    const resDot = resident
-      ? `<circle cx="96" cy="70" r="14" fill="${resident.avatar?.outfitColor || '#1D4ED8'}" stroke="#FFFFFF" stroke-width="2"/><circle cx="96" cy="58" r="8" fill="${resident.avatar?.skin || '#E8BA94'}"/>`
-      : `<text x="96" y="68" text-anchor="middle" font-size="10" font-weight="600" fill="#6B6159">Kamar Kosong</text>`;
+    const wallTop = tier.wallTint || '#FEF9EF';
+    const floorCol = up.bed ? '#D4B483' : '#C9B79C';
 
-    return `<svg viewBox="0 0 190 130" width="100%" style="display:block;border-radius:10px;border:1.5px solid #D9CBB6;background:${tier.wallTint}">
-      <!-- Floor -->
-      <rect x="0" y="42" width="190" height="88" fill="${tier.floorTint}"/>
-      <!-- Window -->
-      <rect x="64" y="10" width="42" height="24" rx="2" fill="#BAE6FD" stroke="#64748B" stroke-width="1.5"/>
-      <line x1="85" y1="10" x2="85" y2="34" stroke="#64748B" stroke-width="1.5"/>
-      <!-- Cooling (AC or Fan) -->
-      ${acSvg}
-      <!-- Bed -->
-      <rect x="12" y="46" width="58" height="34" rx="4" fill="${bedColor}" stroke="#231F20" stroke-width="1.2"/>
-      <rect x="16" y="51" width="14" height="24" rx="3" fill="${pillowColor}"/>
-      <!-- Desk -->
-      ${deskSvg}
-      <!-- Bath / Wardrobe -->
+    // AC Inverter mounted high on back wall OR standing fan on floor
+    const coolingSvg = up.cooling
+      ? `<g>
+           <rect x="132" y="14" width="46" height="14" rx="3" fill="#FFFFFF" stroke="#64748B" stroke-width="1.4"/>
+           <line x1="137" y1="24" x2="173" y2="24" stroke="#0284C7" stroke-width="1.8"/>
+           <path d="M142 32 Q146 37 142 42 M154 32 Q158 37 154 42 M166 32 Q170 37 166 42" stroke="#38BDF8" stroke-width="1.3" fill="none" stroke-linecap="round"/>
+         </g>`
+      : `<g>
+           <line x1="146" y1="74" x2="146" y2="96" stroke="#475569" stroke-width="2.2"/>
+           <ellipse cx="146" cy="97" rx="8" ry="2.5" fill="#475569"/>
+           <circle cx="146" cy="66" r="10" fill="#E2E8F0" stroke="#475569" stroke-width="1.4"/>
+           <circle cx="146" cy="66" r="3" fill="#64748B"/>
+         </g>`;
+
+    // Side-view Bed (Left side): Headboard + Mattress + Blanket + Pillow
+    const bedSvg = up.bed
+      ? `<g>
+           <rect x="12" y="54" width="8" height="46" rx="2" fill="#7C2D12"/>
+           <rect x="18" y="72" width="66" height="16" rx="3" fill="#FFFDF7" stroke="#9A3412" stroke-width="1.2"/>
+           <rect x="34" y="72" width="50" height="16" rx="3" fill="#D9532F"/>
+           <rect x="20" y="65" width="16" height="8" rx="3" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1"/>
+           <rect x="12" y="88" width="74" height="8" rx="1.5" fill="#92400E"/>
+           <rect x="14" y="96" width="5" height="6" fill="#7C2D12"/><rect x="78" y="96" width="5" height="6" fill="#7C2D12"/>
+         </g>`
+      : `<g>
+           <rect x="14" y="82" width="64" height="13" rx="3" fill="#94A3B8" stroke="#475569" stroke-width="1.2"/>
+           <rect x="16" y="76" width="14" height="6" rx="2" fill="#F1F5F9"/>
+           <rect x="14" y="95" width="64" height="5" fill="#78716C"/>
+         </g>`;
+
+    // Side-view Study Desk + Laptop + Chair (Center)
+    const deskSvg = up.desk
+      ? `<g>
+           <rect x="94" y="74" width="44" height="5" rx="1" fill="#78350F"/>
+           <rect x="97" y="79" width="4" height="22" fill="#78350F"/><rect x="131" y="79" width="4" height="22" fill="#78350F"/>
+           <rect x="104" y="62" width="18" height="12" rx="1.5" fill="#1E293B"/>
+           <rect x="106" y="64" width="14" height="8" fill="#38BDF8"/>
+           <rect x="126" y="60" width="3" height="14" fill="#B45309"/><path d="M123 60 L132 60 L130 54 L125 54 Z" fill="#FBBF24"/>
+         </g>`
+      : `<g>
+           <rect x="98" y="84" width="34" height="4" rx="1" fill="#A16207"/>
+           <rect x="101" y="88" width="3" height="13" fill="#A16207"/><rect x="126" y="88" width="3" height="13" fill="#A16207"/>
+         </g>`;
+
+    // Far Right: Private Bathroom Partition Door (KM Dalam) OR Tall Wooden Wardrobe
+    const bathSvg = up.bath
+      ? `<g>
+           <rect x="164" y="34" width="52" height="68" rx="3" fill="#E0F2FE" stroke="#0284C7" stroke-width="1.6"/>
+           <rect x="172" y="42" width="36" height="32" rx="2" fill="#BAE6FD" opacity="0.7"/>
+           <circle cx="170" cy="70" r="2.2" fill="#0369A1"/>
+           <text x="190" y="92" text-anchor="middle" font-size="8" font-weight="700" fill="#0369A1">KM Dalam</text>
+         </g>`
+      : `<g>
+           <rect x="172" y="40" width="38" height="62" rx="2" fill="#B45309" stroke="#78350F" stroke-width="1.4"/>
+           <line x1="191" y1="40" x2="191" y2="102" stroke="#78350F" stroke-width="1.3"/>
+           <circle cx="187" cy="72" r="1.8" fill="#FEF3C7"/><circle cx="195" cy="72" r="1.8" fill="#FEF3C7"/>
+         </g>`;
+
+    // Resident standing/relaxing inside the side-view room!
+    const resSvg = resident
+      ? `<g>
+           <ellipse cx="90" cy="103" rx="11" ry="3.5" fill="rgba(0,0,0,0.14)"/>
+           <rect x="85" y="84" width="4.5" height="18" rx="2" fill="#1E293B"/>
+           <rect x="90.5" y="84" width="4.5" height="18" rx="2" fill="#1E293B"/>
+           <rect x="82" y="64" width="16" height="22" rx="5" fill="${resident.avatar?.outfitColor || '#1D4ED8'}"/>
+           <circle cx="90" cy="54" r="9" fill="${resident.avatar?.skin || '#E8BA94'}"/>
+           <path d="M81 53 Q82 43 90 43 Q98 43 99 53 Q94 48 90 48 Q86 48 81 53 Z" fill="${resident.avatar?.hairColor || '#1E1B18'}"/>
+           <circle cx="87.5" cy="54" r="1.2" fill="#0F172A"/><circle cx="92.5" cy="54" r="1.2" fill="#0F172A"/>
+         </g>`
+      : `<text x="110" y="54" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6B6159">Kamar Siap Huni</text>`;
+
+    return `<svg viewBox="0 0 226 124" width="100%" style="display:block;border-radius:10px;border:1.5px solid #D9CBB6;background:${wallTop}">
+      <!-- Ceiling & Pendant Lamp -->
+      <rect x="0" y="0" width="226" height="8" fill="#E7DCCB"/>
+      <line x1="113" y1="8" x2="113" y2="18" stroke="#57534E" stroke-width="1.5"/>
+      <path d="M104 22 L122 22 L117 16 L109 16 Z" fill="#F59E0B"/>
+      <ellipse cx="113" cy="24" rx="14" ry="4" fill="#FDE68A" opacity="0.45"/>
+
+      <!-- Back Wall Framed Window with Daylight & Curtains -->
+      <rect x="44" y="20" width="48" height="32" rx="2" fill="#BAE6FD" stroke="#78716C" stroke-width="2"/>
+      <line x1="68" y1="20" x2="68" y2="52" stroke="#78716C" stroke-width="1.5"/>
+      <line x1="44" y1="36" x2="92" y2="36" stroke="#78716C" stroke-width="1.5"/>
+      <rect x="42" y="18" width="9" height="36" rx="2" fill="#F59E0B" opacity="0.85"/>
+      <rect x="85" y="18" width="9" height="36" rx="2" fill="#F59E0B" opacity="0.85"/>
+
+      <!-- Baseboard & Side-View Wooden Floor -->
+      <rect x="0" y="94" width="226" height="5" fill="#B8A48A"/>
+      <rect x="0" y="99" width="226" height="25" fill="${floorCol}"/>
+      <line x1="0" y1="107" x2="226" y2="107" stroke="rgba(0,0,0,0.07)" stroke-width="1"/>
+      <line x1="0" y1="115" x2="226" y2="115" stroke="rgba(0,0,0,0.07)" stroke-width="1"/>
+
+      ${coolingSvg}
       ${bathSvg}
-      <!-- Resident inside room -->
-      ${resDot}
+      ${bedSvg}
+      ${deskSvg}
+      ${resSvg}
     </svg>`;
   }
 
@@ -267,9 +334,13 @@
             kosName,
             district: this.setupDraft.district,
             avatar: this.setupDraft.avatar,
+            preferredCode: session?.juraganCode || '',
             juraganCode: session?.juraganCode || 'JK-1024'
           };
-          await global.JKAuth.bootstrapProfile(prof);
+          const boot = await global.JKAuth.bootstrapProfile(prof);
+          if (boot && boot.ok && boot.profile?.juragan_code) {
+            prof.juraganCode = boot.profile.juragan_code;
+          }
           const fresh = defaultGameState(prof);
           this.startGame(fresh);
           this.saveGame(true);
@@ -381,18 +452,18 @@
       const show = (id, disp) => { const el = $(id); if (el) el.style.display = disp; };
       const authScr = $('auth-screen');
       if (authScr) authScr.classList.add('hidden');
-      show('hud-top', 'flex');
-      show('story-chip', 'block');
-      show('neighbor-dock', 'flex');
-      show('cam-controls', 'flex');
-      show('hud-bottom', 'flex');
+      show('hud-pill-wrap', 'flex');
+      show('rail-left', 'flex');
+      show('rail-right', 'flex');
+      show('hud-bottom', 'grid');
 
       const canvas = $('game-canvas');
       if (canvas && global.JKRenderer) {
         global.JKRenderer.init(canvas, {
           onBuildingClick: (b) => {
             global.JKAudio.init(); global.JKAudio.sfx('click');
-            if (b.type === 'kos_utama') this.openPanel('kos');
+            if (b.isKavlingForSale) this.openKavlingBuyModal(b);
+            else if (b.type === 'kos_utama') this.openPanel('kos');
             else toast(`${global.JKData.PLACEABLES[b.type]?.name || b.type} aktif melayani warga.`);
           },
           onNeighborClick: () => {
@@ -406,6 +477,23 @@
       this.recalcMetrics();
       this.updateHud();
       this.renderEditToolbar();
+
+      // Pastikan profil & Kode Juragan selalu terdaftar dan sinkron dengan database Supabase
+      if (global.JKAuth && global.JKAuth.isCloud()) {
+        global.JKAuth.bootstrapProfile({
+          displayName: this.G.playerName,
+          kosName: this.G.kosName,
+          district: this.G.district,
+          avatar: this.G.avatar,
+          preferredCode: this.G.juraganCode
+        }).then((boot) => {
+          if (boot && boot.ok && boot.profile?.juragan_code) {
+            this.G.juraganCode = boot.profile.juragan_code;
+            this.updateHud();
+          }
+          this.saveGame(true);
+        });
+      }
 
       if (!this.G.tutorialDone) {
         this.showTutorialStep(this.G.tutorialStep || 0);
@@ -456,10 +544,28 @@
         });
       });
 
-      onClick('btn-audio-quick', () => {
+      onClick('btn-rail-story', () => { global.JKAudio.init(); global.JKAudio.sfx('click'); this.openStoryModal(); });
+      onClick('btn-rail-district', () => { global.JKAudio.init(); global.JKAudio.sfx('click'); this.openPanel('settings'); });
+      onClick('btn-rail-guide', () => { global.JKAudio.init(); global.JKAudio.sfx('click'); this.showTutorialStep(0); });
+      onClick('btn-rail-menu', () => { global.JKAudio.init(); global.JKAudio.sfx('click'); this.openPanel('settings'); });
+      onClick('btn-rail-mp', () => { global.JKAudio.init(); global.JKAudio.sfx('click'); if (global.JKRenderer) global.JKRenderer.centerOn(17, 6); this.openPanel('multiplayer'); });
+      onClick('btn-rail-audio', () => {
         global.JKAudio.init();
         const muted = global.JKAudio.toggleMute();
-        const b = $('btn-audio-quick'); if (b) b.textContent = muted ? 'Senyap' : 'Audio';
+        const lbl = $('lbl-audio-rail'); if (lbl) lbl.textContent = muted ? 'Mati' : 'Audio';
+      });
+      onClick('btn-speed-cycle', () => {
+        global.JKAudio.init(); global.JKAudio.sfx('click');
+        if (!this.G) return;
+        const seq = [1, 2, 3, 0];
+        this.G.speed = seq[(seq.indexOf(this.G.speed) + 1) % seq.length];
+        const b = $('btn-speed-cycle');
+        if (b) { b.textContent = this.G.speed === 0 ? 'II' : `${this.G.speed}x`; b.classList.toggle('fast', this.G.speed >= 2); }
+      });
+      onClick('kabar-banner', () => {
+        global.JKAudio.init(); global.JKAudio.sfx('click');
+        if (this.G?.pendingEvent) this.openPanel('event');
+        else this.openStoryModal();
       });
 
       onClick('btn-hud-profile', () => this.openPanel('settings'));
@@ -632,34 +738,35 @@
       const wMap = { cerah: 'Cerah', mendung: 'Mendung', hujan: 'Hujan', badai: 'Badai' };
       setTxt('hud-weather', wMap[this.G.weather] || 'Cerah');
 
-      const connEl = $('hud-conn');
+      const dot = $('hud-conn-dot');
       const st = global.JKMultiplayer.state;
-      const stLabel = st === 'LIVE BERSAMA' ? 'Live bersama' : st === 'TERHUBUNG' ? 'Terhubung' : st === 'MENYINKRONKAN' ? 'Sinkron...' : 'Offline';
-      setTxt('hud-conn-txt', stLabel);
-      if (connEl) connEl.className = 'conn-status ' + (st === 'LIVE BERSAMA' ? 'live' : st === 'TERHUBUNG' ? 'connected' : '');
+      if (dot) {
+        dot.className = 'conn-dot-pill ' + (st === 'LIVE BERSAMA' ? 'live' : st === 'TERHUBUNG' ? 'connected' : '');
+        dot.title = st;
+      }
 
+      const kabar = $('kabar-banner');
       const act = global.JKData.STORY_ACTS.find(a => a.act === this.G.storyAct);
-      const chip = $('story-chip');
-      if (act && chip) {
-        const done = act.check(this.G);
-        chip.classList.toggle('ready', done);
-        setTxt('story-chip-title', done ? `${act.title} (Siap klaim!)` : act.title);
-        setTxt('story-chip-goal', act.goalText);
-      } else if (chip) {
-        chip.classList.remove('ready');
-        setTxt('story-chip-title', 'Mode Juragan Kepulauan');
-        setTxt('story-chip-goal', 'Kelola kota & kamar di 4 daerah tanpa batas.');
+      if (kabar) {
+        if (this.G.pendingEvent) {
+          kabar.classList.add('show');
+          setTxt('kabar-tag', 'KABAR');
+          setTxt('kabar-text', this.G.pendingEvent.title);
+        } else if (act) {
+          kabar.classList.add('show');
+          const done = act.check(this.G);
+          setTxt('kabar-tag', done ? 'KLAIM' : 'MISI');
+          setTxt('kabar-text', done ? `${act.title} selesai! Tap untuk klaim hadiah.` : act.goalText);
+        } else {
+          kabar.classList.remove('show');
+        }
       }
 
-      const nbr = global.JKMultiplayer.getActiveNeighbor();
-      if (nbr) {
-        setTxt('nbr-active-name', nbr.display_name);
-        setTxt('nbr-active-meta', `${nbr.juragan_code} (${nbr.online ? 'Online' : 'Offline'})`);
-      } else {
-        setTxt('nbr-active-name', 'Pulau Tetangga');
-        setTxt('nbr-active-meta', 'Belum ada teman');
+      const appBadge = $('badge-app');
+      if (appBadge) {
+        appBadge.style.display = this.G.applicants.length > 0 ? 'inline-flex' : 'none';
+        appBadge.textContent = String(this.G.applicants.length);
       }
-
       const evBadge = $('badge-event');
       if (evBadge) evBadge.style.display = this.G.pendingEvent ? 'inline-flex' : 'none';
       const unreadMail = global.JKMultiplayer.mailbox.filter(m => m.status === 'unread').length;
@@ -769,7 +876,129 @@
       });
     },
 
+    openKavlingBuyModal(kv) {
+      const def = global.JKData.PLACEABLES[kv.type];
+      if (!def) return;
+      const html = `
+        <div class="list-card">
+          <div>
+            <strong>${def.name}</strong>
+            <small>${def.desc}</small>
+          </div>
+          <span class="room-status empty">${fmtRp(def.cost)}</span>
+        </div>
+        <div style="font-size:0.84rem;color:#15803d;font-weight:700;margin:10px 0 14px">
+          Efek Langsung: +${def.moodBonus || 0} Mood Penghuni · +${def.dtk || 0} Daya Tarik Kawasan${def.monthlyNet > 0 ? ' · +' + fmtRp(def.monthlyNet) + '/siklus' : ''}
+        </div>
+        <button type="button" class="btn btn-primary btn-full" id="btn-buy-kav-now">Beli &amp; Bangun Sekarang (${fmtRp(def.cost)})</button>
+      `;
+      this.openModal('Kavling Dijual', html);
+      const b = $('btn-buy-kav-now');
+      if (b) b.addEventListener('click', () => {
+        if (this.G.cash < def.cost) { toast(`Kas belum cukup, butuh ${fmtRp(def.cost)}.`, 'err'); global.JKAudio.sfx('warn'); return; }
+        this.G.cash -= def.cost;
+        this.G.buildings.push({ id: 'b_' + Date.now(), type: def.id, x: kv.x, y: kv.y, rot: 0 });
+        this.G.rep += 12;
+        global.JKAudio.sfx('build');
+        toast(`${def.name} resmi dibangun di kavling!`, 'ok');
+        this.recalcMetrics(); this.updateHud(); this.saveGame(true); this.closeModal();
+      });
+    },
+
     openPanel(panel) {
+      if (panel === 'applicants') {
+        const emptyRoom = this.G.rooms.find(r => !r.residentId);
+        const html = `
+          <p style="font-size:0.85rem;color:#475569;margin-top:0">
+            ${emptyRoom ? `Kamar kosong siap huni: <strong>Kamar ${emptyRoom.roomNo}</strong>.` : 'Semua kamar penuh. Tambah lantai di menu Kos untuk menampung pelamar baru.'}
+          </p>
+          ${this.G.applicants.map((ap, i) => `
+            <div class="list-card">
+              <div style="display:flex;align-items:center;gap:10px">
+                ${global.JKAvatar.renderAvatarSVG(ap.avatar, 'senang', 44)}
+                <div>
+                  <strong>${ap.name} (${ap.role})</strong>
+                  <small>Asal ${ap.hometown || 'Bandung'} · ${ap.trait} · Minat: ${ap.preferredTier}</small>
+                </div>
+              </div>
+              <button type="button" class="btn btn-primary btn-sm btn-quick-acc" data-idx="${i}">Terima</button>
+            </div>
+          `).join('')}
+        `;
+        this.openModal('Calon Penghuni di Depan Gerbang', html);
+        document.querySelectorAll('.btn-quick-acc').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = this.G.rooms.find(r => !r.residentId);
+            if (!target) { toast('Kamar penuh! Tambah lantai di menu Kos.', 'err'); return; }
+            const ap = this.G.applicants.splice(Number(btn.dataset.idx), 1)[0];
+            if (!ap) return;
+            ap.roomId = target.id; target.residentId = ap.id;
+            this.G.residents.push(ap);
+            const dp = Math.round(global.JKData.calcRoomRent(target, this.G.district) * 0.5);
+            this.G.cash += dp; this.G.rep += 6;
+            const used = this.getUsedNamesSet();
+            this.G.applicants.push(global.JKData.createApplicant(this.G.district, used));
+            this.G.usedNames = Array.from(used);
+            global.JKNpcAI.syncResidents(this.G); global.JKAudio.sfx('coin');
+            toast(`${ap.name} masuk Kamar ${target.roomNo} (+DP ${fmtRp(dp)})!`, 'ok');
+            this.recalcMetrics(); this.updateHud(); this.openPanel('applicants');
+          });
+        });
+        return;
+      }
+      if (panel === 'kavling') {
+        const slots = [
+          { type: 'taman_gazebo', x: 2, y: 4 },
+          { type: 'warkop', x: 8, y: 8 },
+          { type: 'laundry', x: 10, y: 8 },
+          { type: 'minimarket', x: 4, y: 8 },
+          { type: 'pos_satpam', x: 8, y: 2 }
+        ];
+        const floorCost = 2200000 + this.G.floors * 1400000;
+        const html = `
+          <div class="list-card" style="background:#fef3c7;border-color:#eab308">
+            <div>
+              <strong>Buka Lantai ${this.G.floors + 1} Gedung Kos (+4 Kamar Baru)</strong>
+              <small>Saat ini ${this.G.floors} lantai terbuka (${this.G.rooms.length} kamar).</small>
+            </div>
+            <button type="button" class="btn btn-amber btn-sm" id="btn-kav-floor">Bangun (${fmtRp(floorCost)})</button>
+          </div>
+          <h3 style="margin:12px 0 8px;font-size:0.9rem">Kavling Fasilitas &amp; Usaha (Bisa juga klik langsung tanda DIJUAL di peta)</h3>
+          ${slots.map(s => {
+            const def = global.JKData.PLACEABLES[s.type];
+            const built = this.G.buildings.some(b => b.type === s.type);
+            return `<div class="list-card">
+              <div>
+                <strong>${def.name}</strong>
+                <small>${def.desc}</small>
+              </div>
+              ${built ? '<span class="room-status occ">Terbangun</span>' : `<button type="button" class="btn btn-primary btn-sm btn-buy-slot" data-t="${s.type}" data-x="${s.x}" data-y="${s.y}">Beli ${fmtRp(def.cost)}</button>`}
+            </div>`;
+          }).join('')}
+        `;
+        this.openModal('Kavling, Aset & Ekspansi Lantai', html);
+        const bf = $('btn-kav-floor');
+        if (bf) bf.addEventListener('click', () => {
+          if (this.G.cash < floorCost) { toast('Kas belum cukup untuk bangun lantai baru.', 'err'); return; }
+          this.G.cash -= floorCost; this.G.floors += 1;
+          this.G.rooms.push(...global.JKData.createFloorRooms(this.G.floors));
+          this.G.rep += 18; global.JKAudio.sfx('build');
+          toast(`Lantai ${this.G.floors} terbuka (+4 kamar baru)!`, 'ok');
+          this.recalcMetrics(); this.updateHud(); this.saveGame(true); this.openPanel('kavling');
+        });
+        document.querySelectorAll('.btn-buy-slot').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const def = global.JKData.PLACEABLES[btn.dataset.t];
+            if (this.G.cash < def.cost) { toast(`Kas belum cukup, butuh ${fmtRp(def.cost)}.`, 'err'); return; }
+            this.G.cash -= def.cost;
+            this.G.buildings.push({ id: 'b_' + Date.now(), type: def.id, x: Number(btn.dataset.x), y: Number(btn.dataset.y), rot: 0 });
+            this.G.rep += 12; global.JKAudio.sfx('build');
+            toast(`${def.name} berhasil dibangun!`, 'ok');
+            this.recalcMetrics(); this.updateHud(); this.saveGame(true); this.openPanel('kavling');
+          });
+        });
+        return;
+      }
       if (!this.G) return;
       if (this.editMode) this.toggleEditMode(false);
 
