@@ -1,499 +1,1890 @@
-/* ==========================================================================
-   MODERN URBAN INDONESIAN CITY 2.5D ISOMETRIC RENDERER (28x24)
-   Sleek glass towers, urban concrete plazas, RS + Helipad, Modern Mosque,
-   Universitas Nusantara, Plaza Ruko, Fountain Park & Tropical-Modern Kos!
-   ========================================================================== */
-const canvas = document.getElementById('game-canvas');
-const ctx = canvas.getContext('2d', { alpha: false });
-let W = 1280, H = 720, DPR = 1;
-const cam = { x:0, y:10, zoom:0.78, targetZoom:0.78, dragging:false, moved:false, sx:0, sy:0, cx:0, cy:0 };
-let hitZones = [], badges = [], particles = [], floatTexts = [], hoveredHit = null;
+// Juragan Kos v1.0 — 2.5D Isometric City Renderer (60 FPS, DPR-aware, 4 Architectural Districts, Living NPCs, Weather & Touch Camera)
+(function (global) {
+  'use strict';
 
-const clouds = [{ x:-650, y:-340, s:1.2, v:8 }, { x:80, y:-380, s:1.0, v:6 }, { x:600, y:-310, s:1.3, v:10 }];
-const stars = Array.from({ length:32 }, (_, i) => ({ x:((i * 197) % 1200) - 600, y:-220 - ((i * 89) % 260), r:1 + (i % 2) * 0.8 }));
-const cityNPCs = [
-  { gx:-7.5, gy:2.75, dir:1,  sp:0.85, shirt:'#2563EB', skin:'#E2AE82', hair:'#231F1E', phase:0, helpMg:'mg12' },
-  { gx:1.5,  gy:2.75, dir:-1, sp:0.72, shirt:'#C8562E', skin:'#D49A6A', hair:'#2B221E', phase:2, helpMg:null },
-  { gx:-3.0, gy:4.55, dir:1,  sp:0.95, shirt:'#1E754D', skin:'#E9BC96', hair:'#1E1A18', phase:4, helpMg:'mg28' },
-  { gx:8.0,  gy:2.75, dir:-1, sp:0.8,  shirt:'#60428A', skin:'#CE9265', hair:'#251D19', phase:1, helpMg:null },
-  { gx:4.3,  gy:-4.0, dir:1,  sp:0.75, shirt:'#D48A1A', skin:'#E2AE82', hair:'#1E1A18', phase:3, helpMg:null, vertical:true }
-];
-const roadVehicles = [
-  { gx:-10.0, gy:3.38, dir:1,  sp:2.6, color:'#1E754D', kind:'ojol' },
-  { gx:9.0,   gy:3.96, dir:-1, sp:2.2, color:'#2563EB', kind:'car' },
-  { gx:1.0,   gy:3.38, dir:1,  sp:2.8, color:'#DC2626', kind:'scooter' },
-  { gx:5.0,   gy:-8.0, dir:1,  sp:2.3, color:'#F59E0B', kind:'car', vertical:true }
-];
+  const GRID_W = 23;
+  const GRID_H = 14;
+  const MAIN_MAX_X = 13;
+  const CANAL_X1 = 14;
+  const CANAL_X2 = 15;
+  const BRIDGE_Y1 = 6;
+  const BRIDGE_Y2 = 7;
+  const NBR_MIN_X = 16;
 
-function resizeCanvas() {
-  const capDpr = window.innerWidth < 768 ? 1.35 : 1.75;
-  DPR = Math.min(window.devicePixelRatio || 1, G.settings.powerSave ? 1 : capDpr);
-  W = window.innerWidth; H = window.innerHeight;
-  canvas.width = Math.floor(W * DPR); canvas.height = Math.floor(H * DPR);
-  if (!cam._inited) {
-    cam.zoom = cam.targetZoom = W < 540 ? 0.46 : W < 960 ? 0.65 : 0.78;
-    cam.x = 0; cam.y = W < 540 ? 20 : 12; cam._inited = true;
-  }
-}
+  // Base isometric tile dimensions (world units at zoom = 1)
+  const TILE_W = 64;
+  const TILE_H = 32;
+  const HALF_W = TILE_W / 2;
+  const HALF_H = TILE_H / 2;
 
-const TW = 60, TH = 30, TZ = 28;
-function iso(gx, gy, gz = 0) { return { x:(gx - gy) * (TW / 2), y:(gx + gy) * (TH / 2) - gz * TZ }; }
-function spawnFloatingText(wx, wy, text, color = '#1E754D') { floatTexts.push({ x:wx, y:wy, text, color, life:1.5 }); }
-function spawnSparkles(wx, wy, color = '#F4C14E', count = 10) {
-  if (G.settings.reduceMotion) return;
-  for (let i = 0; i < count; i++) {
-    const a = (Math.PI * 2 * i) / count, sp = 28 + Math.random() * 48;
-    particles.push({ x:wx, y:wy, vx:Math.cos(a) * sp, vy:Math.sin(a) * sp - 22, color, life:0.72, r:3 });
-  }
-}
-function drawIsoBox(gx, gy, gz, sx, sy, sz, topCol, leftCol, rightCol, strokeCol = 'rgba(25,30,40,0.18)') {
-  const p0 = iso(gx, gy, gz), p1 = iso(gx + sx, gy, gz), p2 = iso(gx + sx, gy + sy, gz), p3 = iso(gx, gy + sy, gz);
-  const t0 = iso(gx, gy, gz + sz), t1 = iso(gx + sx, gy, gz + sz), t2 = iso(gx + sx, gy + sy, gz + sz), t3 = iso(gx, gy + sy, gz + sz);
-  ctx.beginPath(); ctx.moveTo(p3.x, p3.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(t2.x, t2.y); ctx.lineTo(t3.x, t3.y); ctx.closePath();
-  ctx.fillStyle = leftCol; ctx.fill(); if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.lineTo(t2.x, t2.y); ctx.lineTo(t1.x, t1.y); ctx.closePath();
-  ctx.fillStyle = rightCol; ctx.fill(); if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = 1; ctx.stroke(); }
-  ctx.beginPath(); ctx.moveTo(t0.x, t0.y); ctx.lineTo(t1.x, t1.y); ctx.lineTo(t2.x, t2.y); ctx.lineTo(t3.x, t3.y); ctx.closePath();
-  ctx.fillStyle = topCol; ctx.fill(); if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = 1; ctx.stroke(); }
-}
-function drawIsoQuad(a, b, c, d, fillCol, strokeCol = null) {
-  ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath();
-  ctx.fillStyle = fillCol; ctx.fill(); if (strokeCol) { ctx.strokeStyle = strokeCol; ctx.lineWidth = 1; ctx.stroke(); }
-}
+  const MIN_ZOOM = 0.52;
+  const MAX_ZOOM = 2.25;
 
-/* Helper: Draw modern glass window grid on front-left (+Y) or front-right (+X) facade */
-function drawFacadeWindows(gx, gy, gz, w, h, cols, rows, isRight, isNight, glassCol = '#60A5FA') {
-  const padX = 0.22, padZ = 0.25;
-  const cw = (w - padX * 2) / cols, ch = (h - padZ * 2) / rows;
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < cols; c++) {
-      const lit = isNight && ((r + c) % 3 !== 0);
-      const col = lit ? '#FDE68A' : isNight ? '#1E293B' : glassCol;
-      if (!isRight) {
-        const x0 = gx + padX + c * cw + 0.08, x1 = gx + padX + (c + 1) * cw - 0.08;
-        const z0 = gz + padZ + r * ch + 0.08, z1 = gz + padZ + (r + 1) * ch - 0.08;
-        drawIsoQuad(iso(x0, gy + 0.01, z0), iso(x1, gy + 0.01, z0), iso(x1, gy + 0.01, z1), iso(x0, gy + 0.01, z1), col);
-      } else {
-        const y0 = gy + padX + c * cw + 0.08, y1 = gy + padX + (c + 1) * cw - 0.08;
-        const z0 = gz + padZ + r * ch + 0.08, z1 = gz + padZ + (r + 1) * ch - 0.08;
-        drawIsoQuad(iso(gx + 0.01, y0, z0), iso(gx + 0.01, y1, z0), iso(gx + 0.01, y1, z1), iso(gx + 0.01, y0, z1), col);
-      }
-    }
-  }
-}
-
-/* Urban Planter Tree (Box planter + neat clipped canopy) */
-function drawUrbanTree(gx, gy, sc = 1) {
-  const p = iso(gx, gy, 0.05);
-  ctx.save(); ctx.translate(p.x, p.y); ctx.scale(sc, sc);
-  ctx.fillStyle = '#94A3B8'; ctx.fillRect(-9, -4, 18, 7);
-  ctx.fillStyle = '#6B4E3B'; ctx.fillRect(-3, -20, 6, 17);
-  ctx.fillStyle = '#1E6B45'; ctx.beginPath(); ctx.arc(-7, -25, 10, 0, Math.PI * 2); ctx.arc(7, -24, 9.5, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#2E8B57'; ctx.beginPath(); ctx.arc(0, -33, 12, 0, Math.PI * 2); ctx.fill();
-
-  // REAL VISUAL WEATHER EFFECTS (Rain streaks + Ground splashes + Overcast tint!)
-  if (G.weather === 'Hujan' && !G.settings.reduceMotion) {
-    const t = performance.now() * 0.45;
-    ctx.strokeStyle = 'rgba(205, 232, 255, 0.58)'; ctx.lineWidth = 1.3;
-    for (let i = 0; i < 65; i++) {
-      const rx = ((i * 113 + t * 0.45) % 1500) - 750;
-      const ry = ((i * 83 + t * 1.8) % 860) - 430;
-      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 16); ctx.stroke();
-      if (i % 4 === 0) {
-        ctx.strokeStyle = 'rgba(224, 242, 254, 0.35)';
-        ctx.beginPath(); ctx.ellipse(rx - 5, ry + 16, 4 + (t * 0.04 + i) % 5, 2, 0, 0, Math.PI * 2); ctx.stroke();
-        ctx.strokeStyle = 'rgba(205, 232, 255, 0.58)';
-      }
-    }
-  } else if (G.weather === 'Mendung') {
-    ctx.fillStyle = 'rgba(100, 116, 139, 0.10)';
-    ctx.fillRect(-1200, -700, 2400, 1400);
-  }
-  ctx.restore();
-}
-
-function drawStreetLamp(gx, gy, isNight) {
-  const p = iso(gx, gy, 0.05);
-  ctx.fillStyle = '#334155'; ctx.fillRect(p.x - 1.5, p.y - 36, 3, 36); ctx.fillRect(p.x - 1.5, p.y - 36, 10, 2.5);
-  ctx.fillStyle = isNight ? '#FEF08A' : '#E2E8F0'; ctx.beginPath(); ctx.arc(p.x + 7, p.y - 32, 3.5, 0, Math.PI * 2); ctx.fill();
-  if (isNight) { ctx.fillStyle = 'rgba(254,240,138,0.22)'; ctx.beginPath(); ctx.arc(p.x + 7, p.y - 16, 26, 0, Math.PI * 2); ctx.fill(); }
-}
-
-/* MODERN URBAN LANDMARKS (NO VILLAGE LOOK!) */
-
-/* NEIGHBORING MULTIPLAYER ISLAND (Across the 2 Bridges over the Blue Canal!) */
-function drawNeighborMultiplayerIsland(isNight) {
-  const ix = 13.0, iy = -8.5, iw = 8.4, ih = 17.5;
-  // Neighbor island concrete base deck
-  drawIsoBox(ix, iy, -0.75, iw, ih, 0.75, '#C5D0DC', '#94A3B8', '#64748B', 'rgba(30,41,59,0.22)');
-  // Connecting boulevard from the 2 bridges
-  drawIsoBox(ix, 2.95, 0.02, iw - 0.6, 1.4, 0.04, '#334155', '#1E293B', '#0F172A', null);
-  drawIsoBox(ix, -5.0, 0.02, iw - 0.6, 1.2, 0.04, '#334155', '#1E293B', '#0F172A', null);
-  // Pocket park trees on neighbor island
-  drawUrbanTree(ix + 1.4, iy + 1.6, 0.9);
-  drawUrbanTree(ix + 6.6, iy + 1.8, 0.9);
-  drawUrbanTree(ix + 1.6, iy + 15.6, 0.9);
-  drawUrbanTree(ix + 6.4, iy + 15.4, 0.9);
-
-  // Pick active connected friend OR first saved friend OR default demo neighbor island!
-  const friend = (G.friends && G.friends.length > 0) ? G.friends[0] : {
-    kosName: 'Kos Sahabat (Pulau Tetangga)',
-    floors: 2, residents: 5, businesses: 2, netWorth: 7800000, dtk: 42,
-    themeWall: 'sage', themeRoof: 'emerald', isPlaceholder: true
+  const BUILDING_LABELS = {
+    kos_utama: 'Kos Utama',
+    parkir_motor: 'Parkir',
+    taman_gazebo: 'Taman',
+    warkop: 'Warkop',
+    laundry: 'Laundry',
+    minimarket: 'Minimarket',
+    pos_satpam: 'Pos Satpam',
+    tps_genset: 'Genset'
   };
-  const wp = WALL_PALETTES[friend.themeWall || 'sage'] || WALL_PALETTES.sage;
-  const rp = ROOF_PALETTES[friend.themeRoof || 'emerald'] || ROOF_PALETTES.emerald;
 
-  // Friend's Multi-Story Kos Building on the Neighboring Island!
-  const bx = ix + 1.8, by = -1.6, bw = 4.2, bd = 2.2, flH = 1.45;
-  const maxFl = Math.min(8, Math.max(1, friend.floors || 2));
-  drawIsoBox(bx - 0.4, by - 0.3, 0.02, bw + 0.8, bd + 1.6, 0.05, '#E2E8F0', '#CBD5E1', '#94A3B8');
-  for (let fl = 1; fl <= maxFl; fl++) {
-    const gz = 0.08 + (fl - 1) * flH;
-    drawIsoBox(bx, by, gz, bw, bd, flH, wp.top, isNight ? wp.nightF : wp.front, isNight ? wp.nightS : wp.side);
-    drawFacadeWindows(bx, by + bd, gz + 0.25, bw, flH - 0.45, 3, 1, false, isNight, '#7DD3FC');
+  let canvas = null;
+  let ctx = null;
+  let callbacks = {};
+  let viewW = 960;
+  let viewH = 540;
+  let dpr = 1;
+
+  // Camera state (world origin offset in screen pixels)
+  const cam = {
+    x: 0,
+    y: 0,
+    zoom: 1.0,
+    tx: 0,
+    ty: 0,
+    tz: 1.0,
+    initialized: false
+  };
+
+  // Edit mode & pointer state
+  let editMode = false;
+  let placingType = null;
+  let hoverTile = null;
+  let lastG = null;
+  let animTime = 0;
+
+  // Hitboxes cached each frame for accurate tall-building & neighbor clicking
+  let buildingHitboxes = [];
+  let neighborBannerBox = null;
+
+  // Weather particles
+  const rainDrops = [];
+  const ripples = [];
+  let lightningAlpha = 0;
+  let lightningCooldown = 4.0;
+
+  // Pointer / Touch tracking
+  const activePointers = new Map();
+  let isDragging = false;
+  let dragMoved = false;
+  let dragStartX = 0;
+  let dragStartY = 0;
+  let lastDragX = 0;
+  let lastDragY = 0;
+  let pinchStartDist = 0;
+  let pinchStartZoom = 1;
+  let pinchMidX = 0;
+  let pinchMidY = 0;
+
+  // ---------------------------------------------------------------------------
+  // Coordinate projection & color helpers
+  // ---------------------------------------------------------------------------
+  function isoToWorld(gx, gy) {
+    return {
+      x: (gx - gy) * HALF_W,
+      y: (gx + gy) * HALF_H
+    };
   }
-  const rz = 0.08 + maxFl * flH;
-  drawIsoBox(bx - 0.15, by - 0.15, rz, bw + 0.3, bd + 0.35, 0.24, rp.top, rp.front, rp.side);
 
-  // Friend's side business shop on the same island
-  if ((friend.businesses || 0) > 0) {
-    drawIsoBox(ix + 1.8, 5.2, 0.04, 2.2, 1.9, 1.35, '#1D4ED8', '#F8FAFC', '#CBD5E1');
-    drawIsoQuad(iso(ix + 1.9, 7.12, 0.78), iso(ix + 3.9, 7.12, 0.78), iso(ix + 3.9, 7.4, 0.56), iso(ix + 1.9, 7.4, 0.56), '#F59E0B');
+  function worldToScreen(wx, wy) {
+    return {
+      x: wx * cam.zoom + cam.x,
+      y: wy * cam.zoom + cam.y
+    };
   }
 
-  const labelP = iso(bx + bw * 0.5, by + bd * 0.5, rz + 0.95);
-  badges.push({
-    x:labelP.x, y:labelP.y,
-    text: friend.isPlaceholder ? 'Pulau Tetangga · Multiplayer' : `${friend.kosName} (${friend.floors} Lt.)`,
-    bg: '#0F766E', fg: '#FFF', border: '#99F6E4', pulse: false
-  });
-  hitZones.push({
-    x:labelP.x - 86, y:labelP.y - 18, w:172, h:64,
-    type:'neighbor_island', id:friend,
-    tooltip:`Kunjungi ${friend.kosName} di Pulau Bersebelahan (Multiplayer Vercel)`
-  });
-}
+  function isoToScreen(gx, gy, elev) {
+    const w = isoToWorld(gx, gy);
+    return {
+      x: w.x * cam.zoom + cam.x,
+      y: (w.y - (elev || 0)) * cam.zoom + cam.y
+    };
+  }
 
-function drawPublicBuildings(isNight) {
-  // 1. UNIVERSITAS NUSANTARA (Modern Glass & Concrete Campus Tower)
-  drawIsoBox(-10.8, -9.6, 0.04, 4.6, 3.0, 2.8, '#CBD5E1', isNight ? '#64748B' : '#F1F5F9', isNight ? '#475569' : '#CBD5E1');
-  drawFacadeWindows(-10.8, -6.6, 0.25, 4.6, 2.4, 5, 3, false, isNight, '#38BDF8');
-  drawFacadeWindows(-6.2, -9.6, 0.25, 3.0, 2.4, 3, 3, true, isNight, '#0284C7');
-  drawIsoBox(-10.0, -9.0, 2.84, 3.0, 1.8, 0.45, '#1D4ED8', '#1E40AF', '#1E3A8A'); // Modern blue rooftop crown
-  const uniP = iso(-8.5, -8.1, 3.6);
-  badges.push({ x:uniP.x, y:uniP.y, text:'Universitas Nusantara', bg:'#1D4ED8', fg:'#FFF', pulse:false });
+  function screenToIso(sx, sy) {
+    const wx = (sx - cam.x) / cam.zoom;
+    const wy = (sy - cam.y) / cam.zoom;
+    const gx = (wx / HALF_W + wy / HALF_H) * 0.5;
+    const gy = (wy / HALF_H - wx / HALF_W) * 0.5;
+    return { gx, gy };
+  }
 
-  // 2. MASJID AGUNG KOTA (Sleek White Marble Modern Mosque + Twin Minarets)
-  drawIsoBox(-3.6, -9.6, 0.04, 3.8, 3.0, 1.7, '#E2E8F0', isNight ? '#94A3B8' : '#FFFFFF', isNight ? '#64748B' : '#E2E8F0');
-  drawFacadeWindows(-3.6, -6.6, 0.2, 3.8, 1.2, 4, 1, false, isNight, '#10B981');
-  drawIsoBox(-2.8, -8.9, 1.74, 2.2, 1.8, 0.55, '#0F766E', '#115E59', '#134E4A');
-  const domeP = iso(-1.7, -8.0, 2.5);
-  ctx.fillStyle = '#14B8A6'; ctx.beginPath(); ctx.arc(domeP.x, domeP.y, 21, Math.PI, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#FACC15'; ctx.beginPath(); ctx.arc(domeP.x, domeP.y - 23, 3.5, 0, Math.PI * 2); ctx.fill();
-  drawIsoBox(-3.7, -9.5, 0.04, 0.65, 0.65, 3.6, '#0F766E', '#FFFFFF', '#CBD5E1');
-  drawIsoBox(0.25, -9.5, 0.04, 0.65, 0.65, 3.6, '#0F766E', '#FFFFFF', '#CBD5E1');
-  badges.push({ x:domeP.x, y:domeP.y - 34, text:'Masjid Agung Kota', bg:'#0F766E', fg:'#FFF', pulse:false });
+  function hexToRgb(hex) {
+    const clean = String(hex || '#94A3B8').replace('#', '');
+    const full = clean.length === 3
+      ? clean[0] + clean[0] + clean[1] + clean[1] + clean[2] + clean[2]
+      : clean.padEnd(6, '0').slice(0, 6);
+    const num = parseInt(full, 16);
+    return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+  }
 
-  // 3. RS KOTA & KLINIK MODERN (Multi-Story Hospital + Rooftop Helipad H!)
-  drawIsoBox(7.0, -9.4, 0.04, 3.8, 2.8, 2.7, '#E2E8F0', isNight ? '#94A3B8' : '#FFFFFF', isNight ? '#64748B' : '#DCE4EC');
-  drawFacadeWindows(7.0, -6.6, 0.3, 3.8, 2.1, 4, 3, false, isNight, '#67E8F9');
-  // Helipad circle on roof
-  const hp = iso(8.9, -8.0, 2.78);
-  ctx.fillStyle = '#334155'; ctx.beginPath(); ctx.ellipse(hp.x, hp.y, 24, 12, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#FACC15'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('H', hp.x, hp.y + 4);
-  // Red medical cross on facade
-  const crP = iso(10.82, -8.0, 1.6);
-  ctx.fillStyle = '#DC2626'; ctx.fillRect(crP.x - 7, crP.y - 2.5, 14, 5); ctx.fillRect(crP.x - 2.5, crP.y - 7, 5, 14);
-  badges.push({ x:hp.x, y:hp.y - 24, text:'RS Kota & Klinik', bg:'#0E7490', fg:'#FFF', pulse:false });
+  function shadeHex(hex, percent) {
+    const { r, g, b } = hexToRgb(hex);
+    const f = 1 + percent;
+    const nr = Math.max(0, Math.min(255, Math.round(r * f)));
+    const ng = Math.max(0, Math.min(255, Math.round(g * f)));
+    const nb = Math.max(0, Math.min(255, Math.round(b * f)));
+    return `rgb(${nr},${ng},${nb})`;
+  }
 
-  // 4. MENARA KOTA / CO-OFFICE TOWER (West — Sleek 4-Story Glass High-Rise!)
-  drawIsoBox(-11.2, -2.8, 0.04, 3.0, 2.8, 4.2, '#334155', isNight ? '#334155' : '#475569', isNight ? '#1E293B' : '#334155');
-  drawFacadeWindows(-11.2, 0.0, 0.3, 3.0, 3.6, 3, 5, false, isNight, '#7DD3FC');
-  drawFacadeWindows(-8.2, -2.8, 0.3, 2.8, 3.6, 3, 5, true, isNight, '#38BDF8');
-  drawIsoBox(-10.5, -2.2, 4.24, 1.6, 1.6, 0.45, '#0EA5E9', '#0284C7', '#0369A1');
-  const twP = iso(-9.7, -1.4, 5.1);
-  badges.push({ x:twP.x, y:twP.y, text:'Menara Perkantoran', bg:'#0F172A', fg:'#FFF', pulse:false });
-
-  // 5. CITY PLAZA & DERETAN RUKO MODERN (East)
-  [{ gx:7.0, gy:-3.4, sz:2.2, roof:'#334155', awn:'#E11D48' }, { gx:8.9, gy:-3.4, sz:2.0, roof:'#1E3A8A', awn:'#0EA5E9' }, { gx:7.0, gy:-0.4, sz:2.3, roof:'#4C1D95', awn:'#F59E0B' }, { gx:8.9, gy:-0.4, sz:2.1, roof:'#0F766E', awn:'#10B981' }].forEach(r => {
-    drawIsoBox(r.gx, r.gy, 0.04, 1.7, 2.2, r.sz, r.roof, isNight ? '#64748B' : '#F8FAFC', isNight ? '#475569' : '#CBD5E1');
-    drawFacadeWindows(r.gx, r.gy + 2.2, 0.75, 1.7, r.sz - 0.9, 2, 2, false, isNight, '#93C5FD');
-    drawIsoQuad(iso(r.gx + 0.08, r.gy + 2.22, 0.7), iso(r.gx + 1.62, r.gy + 2.22, 0.7), iso(r.gx + 1.62, r.gy + 2.46, 0.54), iso(r.gx + 0.08, r.gy + 2.46, 0.54), r.awn);
-  });
-  const psP = iso(8.8, -1.8, 2.8);
-  badges.push({ x:psP.x, y:psP.y, text:'City Plaza & Ruko', bg:'#334155', fg:'#FFF', pulse:false });
-
-  // 6. STASIUN MRT / HALTE TRANSKOTA (Modern Glass Transit Canopy)
-  drawIsoBox(-10.8, 4.9, 0.04, 3.0, 1.3, 0.16, '#E2E8F0', '#94A3B8', '#64748B');
-  drawIsoBox(-10.7, 5.0, 1.0, 2.8, 1.1, 0.16, '#0284C7', '#0369A1', '#075985');
-  const hlP = iso(-9.3, 5.5, 1.6);
-  badges.push({ x:hlP.x, y:hlP.y, text:'Halte TransKota', bg:'#0284C7', fg:'#FFF', pulse:false });
-
-  // 7. ALUN-ALUN & TAMAN AIR MANCUR KOTA (Urban Pocket Park + Fountain + Futsal)
-  drawIsoBox(-10.8, 7.0, 0.03, 4.6, 3.4, 0.06, '#3B9E62', '#2E7D4D', '#23613B', '#CBD5E1');
-  // Blue tiered urban fountain
-  const fnP = iso(-8.5, 8.7, 0.12);
-  ctx.fillStyle = '#E2E8F0'; ctx.beginPath(); ctx.ellipse(fnP.x, fnP.y, 26, 13, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#38BDF8'; ctx.beginPath(); ctx.ellipse(fnP.x, fnP.y - 2, 20, 10, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = '#E0F2FE'; ctx.beginPath(); ctx.arc(fnP.x, fnP.y - 8, 5, 0, Math.PI * 2); ctx.fill();
-  badges.push({ x:fnP.x, y:fnP.y - 22, text:'Taman Air Mancur', bg:'#1E754D', fg:'#FFF', pulse:false });
-
-  // 8. APARTEMEN RIVAL: WISMA URBAN RESIDENCE (SE — 4-Story Modern Slate Tower)
-  drawIsoBox(7.0, 6.0, 0.04, 3.6, 2.6, 3.6, '#334155', isNight ? '#475569' : '#64748B', isNight ? '#334155' : '#475569');
-  drawFacadeWindows(7.0, 8.6, 0.3, 3.6, 3.0, 4, 4, false, isNight, '#BAE6FD');
-  drawFacadeWindows(10.6, 6.0, 0.3, 2.6, 3.0, 3, 4, true, isNight, '#7DD3FC');
-  const rvP = iso(8.8, 7.3, 4.1);
-  badges.push({ x:rvP.x, y:rvP.y, text:'Rival · Urban Residence', bg:'#334155', fg:'#FFF', pulse:false });
-
-  // 9. TWO MODERN CONCRETE BRIDGES OVER THE CANAL
-  drawIsoBox(11.3, 2.95, 0.14, 1.7, 1.55, 0.16, '#94A3B8', '#64748B', '#475569');
-  drawIsoBox(11.3, -5.0, 0.14, 1.7, 1.25, 0.16, '#94A3B8', '#64748B', '#475569');
-}
-
-/* MODERN TROPICAL-URBAN HERO BOARDING HOUSE (Kost Minimalis Eksklusif) */
-const WALL_PALETTES = {
-  ivory:      { top:'#F8FAFC', front:'#F8F5F0', side:'#E2DDD4', nightF:'#94A3B8', nightS:'#64748B' },
-  concrete:   { top:'#E2E8F0', front:'#CBD5E1', side:'#94A3B8', nightF:'#64748B', nightS:'#475569' },
-  terracotta: { top:'#FDE8DF', front:'#E8A68C', side:'#CC866B', nightF:'#9E6A58', nightS:'#7E5243' },
-  sage:       { top:'#E6F2EC', front:'#CBE0D5', side:'#AFC9BC', nightF:'#6B8578', nightS:'#526B5F' },
-  nordic:     { top:'#E5F0FA', front:'#C7DCF0', side:'#A8C4DF', nightF:'#5F7994', nightS:'#486078' },
-  cream:      { top:'#FEF9E7', front:'#F5E8C7', side:'#DFCFA8', nightF:'#968B73', nightS:'#786E5A' }
-};
-const ROOF_PALETTES = {
-  terracotta: { top:'#334155', front:'#C8562E', side:'#9B3D1C' },
-  slate:      { top:'#1E293B', front:'#475569', side:'#334155' },
-  emerald:    { top:'#14532D', front:'#1E754D', side:'#155D3B' },
-  navy:       { top:'#172554', front:'#1D4ED8', side:'#1E3A8A' },
-  teak:       { top:'#451A03', front:'#92400E', side:'#78350F' },
-  maroon:     { top:'#4C0519', front:'#9F1239', side:'#881337' }
-};
-
-function drawHeroBuilding(isNight) {
-  const bx = -2.2, by = -1.8, bw = 4.2, bd = 2.2, flH = 1.5, maxFl = G.unlockedFloors;
-  const wp = WALL_PALETTES[G.custom?.wall || 'ivory'] || WALL_PALETTES.ivory;
-  const rp = ROOF_PALETTES[G.custom?.roof || 'terracotta'] || ROOF_PALETTES.terracotta;
-  const balStyle = G.custom?.balcony || 'glass';
-  const roofFeat = G.custom?.rooftop || 'toren';
-
-  drawIsoBox(-2.65, -2.15, 0.01, 4.9, 4.4, 0.05, '#E2E8F0', '#CBD5E1', '#94A3B8', 'rgba(30,41,59,0.2)');
-  drawIsoBox(bx - 0.06, by - 0.06, 0.05, bw + 0.12, bd + 0.36, 0.2, '#475569', '#334155', '#1E293B');
-
-  for (let fl = 1; fl <= maxFl; fl++) {
-    const gz = 0.25 + (fl - 1) * flH, isDim = G.activeFloor > 0 && G.activeFloor !== fl;
-    ctx.save(); if (isDim) ctx.globalAlpha = 0.4;
-    drawIsoBox(bx, by, gz, bw, bd + 0.36, 0.14, '#CBD5E1', '#94A3B8', '#64748B');
-    drawIsoBox(bx, by, gz + 0.14, bw, bd, flH - 0.14, wp.top, isNight ? wp.nightF : wp.front, isNight ? wp.nightS : wp.side);
-    drawIsoQuad(iso(bx + bw + 0.01, by + 0.55, gz + 0.4), iso(bx + bw + 0.01, by + 1.55, gz + 0.4), iso(bx + bw + 0.01, by + 1.55, gz + 1.2), iso(bx + bw + 0.01, by + 0.55, gz + 1.2), isNight ? '#FDE68A' : '#7DD3FC', '#334155');
-
-    const floorRooms = G.rooms.filter(r => r.floor === fl), segW = bw / 3;
-    for (let i = 0; i < 3; i++) {
-      const r = floorRooms[i]; if (!r) continue;
-      const rx = bx + i * segW, ry = by + bd, res = r.residentId ? G.residents.find(x => x.id === r.residentId) : null, isLit = isNight && !!res;
-      drawIsoQuad(iso(rx + 0.12, ry + 0.01, gz + 0.14), iso(rx + 0.48, ry + 0.01, gz + 0.14), iso(rx + 0.48, ry + 0.01, gz + 1.1), iso(rx + 0.12, ry + 0.01, gz + 1.1), r.type === 'kmdalam' ? '#60428A' : r.type === 'ac' ? '#1D4ED8' : '#B45309', '#334155');
-      drawIsoQuad(iso(rx + 0.58, ry + 0.01, gz + 0.36), iso(rx + 1.28, ry + 0.01, gz + 0.36), iso(rx + 1.28, ry + 0.01, gz + 1.14), iso(rx + 0.58, ry + 0.01, gz + 1.14), isLit ? '#FDE68A' : isNight ? '#1E293B' : '#7DD3FC', '#334155');
-      if (r.type === 'ac' || r.type === 'kmdalam') drawIsoQuad(iso(rx + 0.66, ry + 0.02, gz + 1.18), iso(rx + 1.16, ry + 0.02, gz + 1.18), iso(rx + 1.16, ry + 0.02, gz + 1.38), iso(rx + 0.66, ry + 0.02, gz + 1.38), '#FFFFFF', '#64748B');
-
-      const mid = iso(rx + segW / 2, ry + 0.1, gz + flH * 0.56);
-      hitZones.push({ x:mid.x - 24, y:mid.y - 22, w:48, h:44, type:'room', id:r.id, tooltip:`Kamar ${r.num} (Lt.${fl} · ${ROOM_TYPES[r.type].name}) · ${res ? res.name : 'Kosong'}${r.issue ? ' · Perbaiki!' : ''}` });
-      if (r.issue) badges.push({ x:mid.x, y:mid.y - 16, text:'!', bg:'#B83535', fg:'#FFF', pulse:true });
-      else if (!res) badges.push({ x:mid.x, y:mid.y - 10, text:`K${r.num} Kosong`, bg:'#236192', fg:'#FFF', pulse:false });
-      else { const vb = getRoomVibeSummary(r); if (vb.status === 'Harmonis') badges.push({ x:mid.x + 12, y:mid.y - 16, text:'+V', bg:'#1E754D', fg:'#FFF', pulse:false }); }
+  function isRoadTile(gx, gy) {
+    // Main Island 2-lane avenues: y=6..7 and x=6..7
+    if (gx >= 0 && gx <= MAIN_MAX_X) {
+      return gy === BRIDGE_Y1 || gy === BRIDGE_Y2 || gx === 6 || gx === 7;
     }
-    // Custom Balcony Style (Glass / Steel / Timber)
-    const r0 = iso(bx, by + bd + 0.34, gz + 0.14), r1 = iso(bx + bw, by + bd + 0.34, gz + 0.14);
-    const r2 = iso(bx + bw, by + bd + 0.34, gz + 0.48), r3 = iso(bx, by + bd + 0.34, gz + 0.48);
-    if (balStyle === 'glass') drawIsoQuad(r0, r1, r2, r3, 'rgba(125,211,252,0.34)', '#334155');
-    else if (balStyle === 'timber') drawIsoQuad(r0, r1, r2, r3, 'rgba(180,83,9,0.72)', '#78350F');
-    else { ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(r3.x, r3.y); ctx.lineTo(r2.x, r2.y); ctx.stroke(); }
+    // Bridge across canal
+    if (gx === CANAL_X1 || gx === CANAL_X2) {
+      return gy === BRIDGE_Y1 || gy === BRIDGE_Y2;
+    }
+    // Neighbor Island road connecting from bridge
+    if (gx >= NBR_MIN_X && gx < GRID_W) {
+      return gy === BRIDGE_Y1 || gy === BRIDGE_Y2 || gx === 17;
+    }
+    return false;
+  }
+
+  function isSidewalkTile(gx, gy) {
+    if (gx === CANAL_X1 || gx === CANAL_X2) return false;
+    if (isRoadTile(gx, gy)) return false;
+    const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+    for (let i = 0; i < dirs.length; i++) {
+      const nx = gx + dirs[i][0];
+      const ny = gy + dirs[i][1];
+      if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H && isRoadTile(nx, ny)) {
+        if ((gx <= MAIN_MAX_X && nx <= MAIN_MAX_X) || (gx >= NBR_MIN_X && nx >= NBR_MIN_X)) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function getDistrictTheme(districtId) {
+    const list = global.JKData && global.JKData.DISTRICTS;
+    if (list && list[districtId]) return list[districtId];
+    if (list && list.kampus) return list.kampus;
+    return {
+      id: 'kampus',
+      name: 'Kawasan Kampus',
+      groundColor: '#DDE7D5',
+      roadColor: '#475569',
+      sidewalkColor: '#E2E8F0',
+      kosWall: '#F8FAFC',
+      kosWallSide: '#CBD5E1',
+      kosRoof: '#C2410C',
+      kosAccent: '#1D4ED8',
+      landmarkName: 'Universitas Nusantara'
+    };
+  }
+
+  function getTimePhase(hour) {
+    const h = ((hour == null ? 9 : hour) % 24 + 24) % 24;
+    if (h >= 5 && h < 9) return 'pagi';
+    if (h >= 9 && h < 15) return 'siang';
+    if (h >= 15 && h < 18) return 'sore';
+    return 'malam';
+  }
+
+  function isNightHour(hour) {
+    const h = ((hour == null ? 9 : hour) % 24 + 24) % 24;
+    return h >= 18 || h < 6;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Isometric 2.5D primitive drawing helpers (all in world-space, scaled by ctx)
+  // ---------------------------------------------------------------------------
+  function drawIsoDiamond(gx, gy, w, h, fill, stroke, lineWidth) {
+    const p0 = isoToWorld(gx, gy);
+    const p1 = isoToWorld(gx + w, gy);
+    const p2 = isoToWorld(gx + w, gy + h);
+    const p3 = isoToWorld(gx, gy + h);
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p3.x, p3.y);
+    ctx.closePath();
+    if (fill) {
+      ctx.fillStyle = fill;
+      ctx.fill();
+    }
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = lineWidth || 1;
+      ctx.stroke();
+    }
+  }
+
+  // Draw an extruded 2.5D isometric box at grid (gx, gy) size (w, h), base z0, height dz
+  function drawIsoBox(gx, gy, w, h, z0, dz, topColor, leftColor, rightColor, strokeColor) {
+    const p0 = isoToWorld(gx, gy);
+    const p1 = isoToWorld(gx + w, gy);
+    const p2 = isoToWorld(gx + w, gy + h);
+    const p3 = isoToWorld(gx, gy + h);
+
+    // Left visible face (p3 -> p2)
+    ctx.beginPath();
+    ctx.moveTo(p3.x, p3.y - z0);
+    ctx.lineTo(p2.x, p2.y - z0);
+    ctx.lineTo(p2.x, p2.y - z0 - dz);
+    ctx.lineTo(p3.x, p3.y - z0 - dz);
+    ctx.closePath();
+    ctx.fillStyle = leftColor;
+    ctx.fill();
+    if (strokeColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+
+    // Right visible face (p2 -> p1)
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y - z0);
+    ctx.lineTo(p1.x, p1.y - z0);
+    ctx.lineTo(p1.x, p1.y - z0 - dz);
+    ctx.lineTo(p2.x, p2.y - z0 - dz);
+    ctx.closePath();
+    ctx.fillStyle = rightColor;
+    ctx.fill();
+    if (strokeColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+
+    // Top face
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y - z0 - dz);
+    ctx.lineTo(p1.x, p1.y - z0 - dz);
+    ctx.lineTo(p2.x, p2.y - z0 - dz);
+    ctx.lineTo(p3.x, p3.y - z0 - dz);
+    ctx.closePath();
+    ctx.fillStyle = topColor;
+    ctx.fill();
+    if (strokeColor) {
+      ctx.strokeStyle = strokeColor;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+
+  // Draw a quad on the left-facing wall (u in [0..1] along gx..gx+w, at gy+h)
+  function drawLeftWallQuad(gx, gy, w, h, u0, u1, z0, z1, fill, stroke) {
+    const a = isoToWorld(gx + w * u0, gy + h);
+    const b = isoToWorld(gx + w * u1, gy + h);
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - z0);
+    ctx.lineTo(b.x, b.y - z0);
+    ctx.lineTo(b.x, b.y - z1);
+    ctx.lineTo(a.x, a.y - z1);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+
+  // Draw a quad on the right-facing wall (v in [0..1] along gy+h..gy, at gx+w)
+  function drawRightWallQuad(gx, gy, w, h, v0, v1, z0, z1, fill, stroke) {
+    const a = isoToWorld(gx + w, gy + h * (1 - v0));
+    const b = isoToWorld(gx + w, gy + h * (1 - v1));
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y - z0);
+    ctx.lineTo(b.x, b.y - z0);
+    ctx.lineTo(b.x, b.y - z1);
+    ctx.lineTo(a.x, a.y - z1);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    if (stroke) {
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+    }
+  }
+
+  // Draw a pyramidal / limasan hipped roof
+  function drawLimasanRoof(gx, gy, w, h, zBase, roofH, roofColor, ridgeRatio) {
+    const over = 0.08;
+    const p0 = isoToWorld(gx - over, gy - over);
+    const p1 = isoToWorld(gx + w + over, gy - over);
+    const p2 = isoToWorld(gx + w + over, gy + h + over);
+    const p3 = isoToWorld(gx - over, gy + h + over);
+
+    const inset = ridgeRatio || 0.34;
+    const r0 = isoToWorld(gx + w * inset, gy + h * inset);
+    const r1 = isoToWorld(gx + w * (1 - inset), gy + h * inset);
+    const r2 = isoToWorld(gx + w * (1 - inset), gy + h * (1 - inset));
+    const r3 = isoToWorld(gx + w * inset, gy + h * (1 - inset));
+
+    // Back-left slope
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y - zBase);
+    ctx.lineTo(p1.x, p1.y - zBase);
+    ctx.lineTo(r1.x, r1.y - zBase - roofH);
+    ctx.lineTo(r0.x, r0.y - zBase - roofH);
+    ctx.closePath();
+    ctx.fillStyle = shadeHex(roofColor, 0.08);
+    ctx.fill();
+
+    // Back-right slope
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y - zBase);
+    ctx.lineTo(p3.x, p3.y - zBase);
+    ctx.lineTo(r3.x, r3.y - zBase - roofH);
+    ctx.lineTo(r0.x, r0.y - zBase - roofH);
+    ctx.closePath();
+    ctx.fillStyle = shadeHex(roofColor, -0.05);
+    ctx.fill();
+
+    // Front-left slope
+    ctx.beginPath();
+    ctx.moveTo(p3.x, p3.y - zBase);
+    ctx.lineTo(p2.x, p2.y - zBase);
+    ctx.lineTo(r2.x, r2.y - zBase - roofH);
+    ctx.lineTo(r3.x, r3.y - zBase - roofH);
+    ctx.closePath();
+    ctx.fillStyle = roofColor;
+    ctx.fill();
+    ctx.strokeStyle = shadeHex(roofColor, -0.25);
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    // Front-right slope
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y - zBase);
+    ctx.lineTo(p1.x, p1.y - zBase);
+    ctx.lineTo(r1.x, r1.y - zBase - roofH);
+    ctx.lineTo(r2.x, r2.y - zBase - roofH);
+    ctx.closePath();
+    ctx.fillStyle = shadeHex(roofColor, -0.18);
+    ctx.fill();
+    ctx.strokeStyle = shadeHex(roofColor, -0.3);
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+
+    // Top ridge cap
+    ctx.beginPath();
+    ctx.moveTo(r0.x, r0.y - zBase - roofH);
+    ctx.lineTo(r1.x, r1.y - zBase - roofH);
+    ctx.lineTo(r2.x, r2.y - zBase - roofH);
+    ctx.lineTo(r3.x, r3.y - zBase - roofH);
+    ctx.closePath();
+    ctx.fillStyle = shadeHex(roofColor, 0.14);
+    ctx.fill();
+  }
+
+  function drawRoundedRect(x, y, w, h, r) {
+    const rad = Math.min(r, w * 0.5, h * 0.5);
+    ctx.beginPath();
+    ctx.moveTo(x + rad, y);
+    ctx.arcTo(x + w, y, x + w, y + h, rad);
+    ctx.arcTo(x + w, y + h, x, y + h, rad);
+    ctx.arcTo(x, y + h, x, y, rad);
+    ctx.arcTo(x, y, x + w, y, rad);
+    ctx.closePath();
+  }
+
+  function drawWorldLabel(wx, wy, text, bgColor, textColor, dotColor) {
+    ctx.save();
+    ctx.font = '600 10px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const dotSpace = dotColor ? 11 : 0;
+    const padX = 7;
+    const boxW = tw + padX * 2 + dotSpace;
+    const boxH = 18;
+    const bx = wx - boxW * 0.5;
+    const by = wy - boxH;
+
+    drawRoundedRect(bx, by, boxW, boxH, 9);
+    ctx.fillStyle = bgColor || 'rgba(15, 23, 42, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.22)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    if (dotColor) {
+      ctx.beginPath();
+      ctx.arc(bx + padX + 3.5, by + boxH * 0.5, 3.2, 0, Math.PI * 2);
+      ctx.fillStyle = dotColor;
+      ctx.fill();
+    }
+
+    ctx.fillStyle = textColor || '#F8FAFC';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx + padX + dotSpace, by + boxH * 0.5 + 0.5);
     ctx.restore();
   }
 
-  // Custom Roof Parapet + Rooftop Feature (Toren / Solar / Garden / Neon)
-  const rz = 0.25 + maxFl * flH;
-  drawIsoBox(bx - 0.15, by - 0.15, rz, bw + 0.3, bd + 0.45, 0.24, rp.top, rp.front, rp.side);
-  drawIsoBox(bx + 0.2, by + 0.2, rz + 0.24, bw - 0.4, bd - 0.4, 0.12, '#CBD5E1', '#94A3B8', '#64748B');
+  // ---------------------------------------------------------------------------
+  // Background skyline & district landmark silhouettes
+  // ---------------------------------------------------------------------------
+  function drawSkyAndBackdrop(mainTheme, hour, weather) {
+    const phase = getTimePhase(hour);
+    const grad = ctx.createLinearGradient(0, 0, 0, viewH);
 
-  if (roofFeat === 'solar') {
-    for (let s = 0; s < 3; s++) drawIsoBox(bx + 0.4 + s * 1.15, by + 0.45, rz + 0.36, 0.9, 1.1, 0.1, '#1D4ED8', '#1E3A8A', '#172554', '#93C5FD');
-  } else if (roofFeat === 'garden') {
-    drawIsoBox(bx + 0.35, by + 0.35, rz + 0.36, bw - 0.7, bd - 0.7, 0.12, '#22C55E', '#15803D', '#166534');
-    drawUrbanTree(bx + 0.9, by + 0.9, 0.55); drawUrbanTree(bx + 3.2, by + 1.2, 0.55);
-  } else {
-    const tkP = iso(bx + bw - 0.35, by + 0.35, rz + 0.45);
-    ctx.fillStyle = '#0284C7'; ctx.beginPath(); ctx.roundRect(tkP.x - 8, tkP.y - 15, 16, 15, 5); ctx.fill();
-    ctx.fillStyle = '#38BDF8'; ctx.beginPath(); ctx.ellipse(tkP.x, tkP.y - 15, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
-  }
-
-  const signP = iso(bx + bw * 0.5, by + bd * 0.6, rz + 0.9);
-  badges.push({
-    x:signP.x, y:signP.y, text:G.kosName,
-    bg: roofFeat === 'neon' && isNight ? '#0F172A' : '#FFFDF9',
-    fg: roofFeat === 'neon' && isNight ? '#38BDF8' : '#1F242C',
-    border: roofFeat === 'neon' ? '#38BDF8' : rp.front, pulse:false
-  });
-
-  // NO-LIMIT Next Floor Badge (Always expandable to Lt.2, Lt.3, Lt.4, Lt.5... ∞!)
-  const nf = maxFl + 1, lp = iso(bx + bw * 0.5, by + bd * 0.3, rz + 1.85);
-  badges.push({ x:lp.x, y:lp.y, text:`+ Tambah Lt.${nf} (${fmtRp(getFloorUnlockCost(nf))})`, bg:'#0F172A', fg:'#FFF', pulse:false });
-  hitZones.push({ x:lp.x - 84, y:lp.y - 14, w:168, h:28, type:'floor_lock', id:nf, tooltip:`Bangun Lantai ${nf} tanpa batas! (${fmtRp(getFloorUnlockCost(nf))})` });
-}
-
-/* WALKING RESIDENTS OUTSIDE THE KOS WITH CLICKABLE DIALOGUE BUBBLES! */
-function drawWalkingResidents() {
-  for (const res of G.residents) {
-    if (typeof res.wx !== 'number') {
-      res.wx = -1.8 + Math.random() * 3.6; res.wy = 1.1 + Math.random() * 1.1;
-      res.tx = -2.2 + Math.random() * 4.4; res.ty = 1.0 + Math.random() * 1.3;
-      res.wPhase = Math.random() * 6;
+    if (phase === 'pagi') {
+      grad.addColorStop(0, '#7DD3FC');
+      grad.addColorStop(0.55, '#BAE6FD');
+      grad.addColorStop(1, '#FEF3C7');
+    } else if (phase === 'siang') {
+      grad.addColorStop(0, '#38BDF8');
+      grad.addColorStop(0.6, '#BAE6FD');
+      grad.addColorStop(1, '#E0F2FE');
+    } else if (phase === 'sore') {
+      grad.addColorStop(0, '#1E3A8A');
+      grad.addColorStop(0.45, '#C2410C');
+      grad.addColorStop(1, '#FDE68A');
+    } else {
+      grad.addColorStop(0, '#020617');
+      grad.addColorStop(0.55, '#0F172A');
+      grad.addColorStop(1, '#1E293B');
     }
-    const p = iso(res.wx, res.wy, 0.06);
-    const bob = !G.settings.reduceMotion ? Math.abs(Math.sin(res.wPhase || 0)) * 2.4 : 0;
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 7.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = res.avatar.shirt || '#2563EB'; ctx.beginPath(); ctx.roundRect(p.x - 5.2, p.y - 16 - bob, 10.4, 12, 4); ctx.fill();
-    ctx.fillStyle = res.avatar.skin || '#E2AE82'; ctx.beginPath(); ctx.arc(p.x, p.y - 21 - bob, 6, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = res.avatar.hijab || res.avatar.hair || '#231F1E'; ctx.beginPath(); ctx.arc(p.x, p.y - 23 - bob, 6.2, Math.PI, Math.PI * 2); ctx.fill();
 
-    if (G.weather === 'Hujan') {
-      ctx.fillStyle = '#E89D24';
-      ctx.beginPath(); ctx.arc(p.x, p.y - 29 - bob, 10, Math.PI, 0); ctx.fill();
-      ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p.x, p.y - 29 - bob); ctx.lineTo(p.x, p.y - 18 - bob); ctx.stroke();
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Cloud wash for overcast / rain / storm
+    if (weather === 'mendung' || weather === 'hujan' || weather === 'badai') {
+      ctx.fillStyle = weather === 'badai'
+        ? 'rgba(15, 23, 42, 0.45)'
+        : weather === 'hujan'
+          ? 'rgba(30, 41, 59, 0.30)'
+          : 'rgba(71, 85, 105, 0.22)';
+      ctx.fillRect(0, 0, viewW, viewH);
     }
-    // Subtle chat bubble indicator above resident's head so player knows they can chat!
-    badges.push({ x:p.x, y:p.y - 36, text:`${res.name.split(' ')[0]} · ...`, bg:'#FFFDF9', fg:'#1F242C', border:'#236192', pulse:false });
-    hitZones.push({ x:p.x - 28, y:p.y - 48, w:56, h:52, type:'resident_chat', id:res.id, tooltip:`Ngobrol dengan ${res.name} (${res.archetype})` });
-  }
-}
 
-function drawBusinessPlot(plot, isNight) {
-  const { gx, gy, sx, sy } = plot, c = iso(gx + sx / 2, gy + sy / 2, 0.5);
-  if (!plot.owned) {
-    drawIsoBox(gx, gy, 0.02, sx, sy, 0.06, '#CBD5E1', '#94A3B8', '#64748B', '#475569');
-    const biz = BUSINESS_TYPES[plot.defaultBiz];
-    badges.push({ x:c.x, y:c.y - 8, text:`Dijual · ${biz.name}`, bg:'#FFFDF9', fg:'#9B3D1C', border:'#C8562E', pulse:false });
-    hitZones.push({ x:c.x - 56, y:c.y - 22, w:112, h:46, type:'plot', id:plot.id, tooltip:`Bangun ${biz.name} (${fmtRp(biz.buyCost)})` });
-    return;
-  }
-  const biz = BUSINESS_TYPES[plot.bizType], h = 1.25 + (plot.level - 1) * 0.35;
-  drawIsoBox(gx, gy, 0.04, sx, sy, h, biz.roof, isNight ? '#94A3B8' : biz.wall, isNight ? '#64748B' : '#CBD5E1');
-  for (let i = 0; i < 4; i++) {
-    const x0 = gx + 0.08 + ((sx - 0.16) * i) / 4, x1 = gx + 0.08 + ((sx - 0.16) * (i + 1)) / 4;
-    drawIsoQuad(iso(x0, gy + sy + 0.02, 0.78), iso(x1, gy + sy + 0.02, 0.78), iso(x1, gy + sy + 0.36, 0.56), iso(x0, gy + sy + 0.36, 0.56), i % 2 === 0 ? biz.awningA : biz.awningB);
-  }
-  drawIsoQuad(iso(gx + 0.22, gy + sy + 0.02, 0.16), iso(gx + sx - 0.22, gy + sy + 0.02, 0.16), iso(gx + sx - 0.22, gy + sy + 0.02, 0.66), iso(gx + 0.22, gy + sy + 0.02, 0.66), isNight ? '#FDE68A' : '#7DD3FC', '#334155');
-  const tp = iso(gx + sx / 2, gy + sy / 2, h + 0.5);
-  if (plot.queueReady) badges.push({ x:tp.x, y:tp.y - 14, text:`Layani!`, bg:'#1E754D', fg:'#FFF', pulse:true });
-  else badges.push({ x:tp.x, y:tp.y - 6, text:`${biz.name} Lv.${plot.level}`, bg:'rgba(15,23,42,0.88)', fg:'#FFF', pulse:false });
-  hitZones.push({ x:tp.x - 54, y:tp.y - 26, w:108, h:58, type:'plot', id:plot.id, tooltip:plot.queueReady ? `Layani pelanggan ${biz.name}!` : `${biz.name} Lv.${plot.level}` });
-}
+    // Subtle stars at night when clear
+    if (phase === 'malam' && weather === 'cerah') {
+      ctx.fillStyle = 'rgba(248, 250, 252, 0.72)';
+      for (let i = 0; i < 34; i++) {
+        const sx = ((i * 197 + 43) % 1000) / 1000 * viewW;
+        const sy = ((i * 97 + 19) % 1000) / 1000 * (viewH * 0.32);
+        const r = (i % 3 === 0) ? 1.5 : 1.0;
+        const twinkle = 0.55 + 0.45 * Math.sin(animTime * 2.1 + i);
+        ctx.globalAlpha = twinkle;
+        ctx.beginPath();
+        ctx.arc(sx, sy, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
 
-function drawCityNPC(n) {
-  const p = iso(n.gx, n.gy, 0.06), bob = !G.settings.reduceMotion ? Math.abs(Math.sin(n.phase)) * 2.2 : 0;
-  ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 7, 3.2, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = n.shirt; ctx.beginPath(); ctx.roundRect(p.x - 5, p.y - 16 - bob, 10, 12, 4); ctx.fill();
-  ctx.fillStyle = n.skin; ctx.beginPath(); ctx.arc(p.x, p.y - 21 - bob, 5.8, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = n.hair; ctx.beginPath(); ctx.arc(p.x, p.y - 23 - bob, 6, Math.PI, Math.PI * 2); ctx.fill();
-  if (G.weather === 'Hujan') {
-    // Cute colorful umbrella during rain!
-    ctx.fillStyle = n.shirt || '#2563EB';
-    ctx.beginPath(); ctx.arc(p.x, p.y - 29 - bob, 10, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p.x, p.y - 29 - bob); ctx.lineTo(p.x, p.y - 18 - bob); ctx.stroke();
-  }
-  if (n.helpMg) {
-    badges.push({ x:p.x, y:p.y - 36, text:'? Tolong', bg:'#E89D24', fg:'#2D1A02', pulse:true });
-    hitZones.push({ x:p.x - 28, y:p.y - 48, w:56, h:52, type:'help', id:n, tooltip:'Bantu warga di jalan!' });
-  }
-}
-function drawVehicle(v) {
-  const p = iso(v.gx, v.gy, 0.08);
-  if (v.kind === 'car') {
-    ctx.fillStyle = 'rgba(0,0,0,0.24)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 3, 18, 7, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = v.color; ctx.beginPath(); ctx.roundRect(p.x - 16, p.y - 11, 32, 11, 4); ctx.fill();
-    ctx.fillStyle = '#D7E8F4'; ctx.beginPath(); ctx.roundRect(p.x - 9, p.y - 19, 18, 8, 4); ctx.fill();
-  } else {
-    ctx.fillStyle = v.kind === 'ojol' ? '#1E754D' : v.color; ctx.beginPath(); ctx.roundRect(p.x - 9, p.y - 9, 18, 8, 3); ctx.fill();
-    ctx.fillStyle = v.kind === 'ojol' ? '#2FA36B' : '#3B4252'; ctx.beginPath(); ctx.roundRect(p.x - 4, p.y - 20, 8, 11, 3); ctx.fill();
-    ctx.fillStyle = v.kind === 'ojol' ? '#175E3B' : '#E2AE82'; ctx.beginPath(); ctx.arc(p.x, p.y - 24, 4.8, 0, Math.PI * 2); ctx.fill();
-  }
-}
-function getSkyColors(h, w) {
-  if (w === 'Hujan') return h >= 19 ? ['#151E2E', '#243347'] : ['#5A7085', '#879DB0'];
-  if (h < 10.5) return ['#60A5FA', '#DBEAFE']; if (h < 15.5) return ['#3B82F6', '#BFDBFE'];
-  if (h < 19.0) return ['#D97757', '#FDE68A']; return ['#0F172A', '#1E293B'];
-}
-
-function drawScene(dt) {
-  hitZones = []; badges = [];
-  const isNight = G.hour >= 19;
-  const [sT, sB] = getSkyColors(G.hour, G.weather);
-  const g = ctx.createLinearGradient(0, 0, 0, H); g.addColorStop(0, sT); g.addColorStop(1, sB);
-  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-
-  ctx.save(); ctx.translate(W / 2 + cam.x, H / 2 + cam.y); ctx.scale(cam.zoom, cam.zoom);
-
-  if (isNight && G.weather !== 'Hujan') {
-    ctx.fillStyle = 'rgba(255,248,220,0.75)';
-    stars.forEach(s => { ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); });
-    ctx.fillStyle = '#FEF3C7'; ctx.beginPath(); ctx.arc(420, -320, 22, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.fillStyle = isNight ? 'rgba(200,215,240,0.09)' : 'rgba(255,255,255,0.55)';
-  for (const c of clouds) {
-    if (!G.settings.reduceMotion) { c.x += c.v * dt * (speed || 0.3); if (c.x > 900) c.x = -900; }
-    ctx.beginPath(); ctx.arc(c.x, c.y, 24 * c.s, 0, Math.PI * 2); ctx.arc(c.x + 24 * c.s, c.y - 6 * c.s, 20 * c.s, 0, Math.PI * 2); ctx.fill();
+    // Distant district skyline silhouette in world-back
+    drawDistrictHorizon(mainTheme, phase);
   }
 
-  // MODERN URBAN CONCRETE CITY DECK (Paved city blocks, NOT village grass!)
-  drawIsoBox(-12.2, -10.8, -0.75, 25.4, 22.4, 0.75, '#C8D1DC', '#94A3B8', '#64748B', 'rgba(30,41,59,0.22)');
-  // Manicured green boulevard median strips & pocket lawns
-  drawIsoBox(-11.4, -10.0, 0.01, 15.2, 4.0, 0.02, '#92B986', '#7AA36E', '#678F5C', null);
-  // Blue urban canal
-  drawIsoBox(11.6, -10.8, -0.14, 1.2, 22.4, 0.16, '#38BDF8', '#0284C7', '#0369A1', null);
-  // Wide 2-Lane Urban Avenues + Sidewalks
-  drawIsoBox(-12.2, 2.55, 0.01, 23.8, 2.2, 0.04, '#E2E8F0', '#CBD5E1', '#94A3B8', null);
-  drawIsoBox(-12.2, 3.05, 0.02, 23.8, 1.25, 0.04, '#334155', '#1E293B', '#0F172A', null);
-  drawIsoBox(4.35, -10.8, 0.01, 2.0, 22.4, 0.04, '#E2E8F0', '#CBD5E1', '#94A3B8', null);
-  drawIsoBox(4.7, -10.8, 0.02, 1.25, 22.4, 0.04, '#334155', '#1E293B', '#0F172A', null);
+  function drawDistrictHorizon(theme, phase) {
+    const night = phase === 'malam';
+    const baseSil = night ? 'rgba(15, 23, 42, 0.65)' : 'rgba(51, 65, 85, 0.16)';
+    const accentSil = night ? 'rgba(30, 41, 59, 0.75)' : 'rgba(71, 85, 105, 0.22)';
+    const baseY = Math.min(viewH * 0.28, 170);
 
-  ctx.strokeStyle = '#F8FAFC'; ctx.lineWidth = 2; ctx.setLineDash([12, 12]);
-  const r1 = iso(-11.8, 3.68, 0.07), r2 = iso(11.2, 3.68, 0.07); ctx.beginPath(); ctx.moveTo(r1.x, r1.y); ctx.lineTo(r2.x, r2.y); ctx.stroke();
-  const r3 = iso(5.32, -10.2, 0.07), r4 = iso(5.32, 11.0, 0.07); ctx.beginPath(); ctx.moveTo(r3.x, r3.y); ctx.lineTo(r4.x, r4.y); ctx.stroke();
-  ctx.setLineDash([]);
+    ctx.save();
+    ctx.fillStyle = baseSil;
 
-  drawPublicBuildings(isNight);
-  drawNeighborMultiplayerIsland(isNight);
-  [[-11.2,-5.5],[-4.8,-8.0],[2.2,-7.5],[10.6,-5.2],[-11.2,1.6],[-3.4,-4.4],[10.6,1.8],[-11.0,9.8],[2.6,9.5],[10.6,9.8]].forEach(([tx, ty]) => drawUrbanTree(tx, ty, 0.92));
+    if (theme.id === 'cbd') {
+      // Modern skyscrapers silhouette
+      const towers = [
+        [0.06, 54, 110], [0.13, 42, 145], [0.20, 60, 95], [0.30, 46, 165],
+        [0.42, 52, 120], [0.66, 48, 150], [0.75, 62, 105], [0.85, 44, 132]
+      ];
+      towers.forEach(([rx, w, h], idx) => {
+        const x = rx * viewW;
+        ctx.fillStyle = idx % 2 === 0 ? baseSil : accentSil;
+        ctx.fillRect(x, baseY - h * 0.55, w, h * 0.55 + 40);
+        if (night) {
+          ctx.fillStyle = 'rgba(253, 224, 71, 0.35)';
+          for (let wy = baseY - h * 0.5 + 8; wy < baseY; wy += 12) {
+            for (let wx = x + 6; wx < x + w - 8; wx += 10) {
+              if ((wx + wy + idx) % 3 !== 0) ctx.fillRect(wx, wy, 4, 5);
+            }
+          }
+        }
+      });
+    } else if (theme.id === 'industri') {
+      // Sawtooth factory roofs & clean smokestacks
+      for (let i = 0; i < 6; i++) {
+        const x = (0.05 + i * 0.16) * viewW;
+        ctx.fillStyle = baseSil;
+        ctx.beginPath();
+        ctx.moveTo(x, baseY + 25);
+        ctx.lineTo(x, baseY - 35);
+        ctx.lineTo(x + 36, baseY - 15);
+        ctx.lineTo(x + 36, baseY - 35);
+        ctx.lineTo(x + 72, baseY - 15);
+        ctx.lineTo(x + 72, baseY + 25);
+        ctx.closePath();
+        ctx.fill();
+        if (i % 2 === 0) {
+          ctx.fillStyle = accentSil;
+          ctx.fillRect(x + 54, baseY - 70, 10, 55);
+        }
+      }
+    } else if (theme.id === 'heritage') {
+      // Pendopo & temple-like limasan silhouette + hills
+      ctx.beginPath();
+      ctx.moveTo(0, baseY + 30);
+      ctx.quadraticCurveTo(viewW * 0.25, baseY - 52, viewW * 0.5, baseY - 10);
+      ctx.quadraticCurveTo(viewW * 0.78, baseY - 60, viewW, baseY + 18);
+      ctx.lineTo(viewW, baseY + 40);
+      ctx.lineTo(0, baseY + 40);
+      ctx.closePath();
+      ctx.fill();
 
-  drawBusinessPlot(G.plots[4], isNight); drawBusinessPlot(G.plots[0], isNight); drawBusinessPlot(G.plots[1], isNight);
-  drawHeroBuilding(isNight);
-  drawWalkingResidents();
+      // Pendopo roof centerpiece
+      const cx = viewW * 0.5;
+      ctx.fillStyle = accentSil;
+      ctx.beginPath();
+      ctx.moveTo(cx - 58, baseY - 12);
+      ctx.lineTo(cx - 20, baseY - 46);
+      ctx.lineTo(cx + 20, baseY - 46);
+      ctx.lineTo(cx + 58, baseY - 12);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      // Kampus: academic clocktower & low modern wings
+      const cx = viewW * 0.22;
+      ctx.fillStyle = accentSil;
+      ctx.fillRect(cx - 55, baseY - 30, 110, 50);
+      ctx.fillRect(cx - 14, baseY - 76, 28, 60);
+      ctx.beginPath();
+      ctx.moveTo(cx - 18, baseY - 76);
+      ctx.lineTo(cx, baseY - 96);
+      ctx.lineTo(cx + 18, baseY - 76);
+      ctx.closePath();
+      ctx.fill();
 
-  [[-8.0,2.6],[-3.5,2.6],[1.0,2.6],[8.0,2.6]].forEach(([lx, ly]) => drawStreetLamp(lx, ly, isNight));
-  for (const n of cityNPCs) drawCityNPC(n);
-  for (const v of roadVehicles) drawVehicle(v);
+      const rx = viewW * 0.76;
+      ctx.fillStyle = baseSil;
+      ctx.fillRect(rx - 65, baseY - 34, 130, 54);
+    }
 
-  drawBusinessPlot(G.plots[2], isNight); drawBusinessPlot(G.plots[3], isNight); drawBusinessPlot(G.plots[5], isNight);
-
-  const pulse = G.settings.reduceMotion ? 1 : 1 + Math.sin(performance.now() / 240) * 0.07;
-  for (const b of badges) {
-    ctx.save(); ctx.translate(b.x, b.y); if (b.pulse) ctx.scale(pulse, pulse);
-    ctx.font = 'bold 10.5px sans-serif'; const w = Math.max(22, ctx.measureText(b.text).width + 13);
-    ctx.fillStyle = b.bg; ctx.beginPath(); ctx.roundRect(-w / 2, -10, w, 20, 10); ctx.fill();
-    ctx.strokeStyle = b.border || '#FFF'; ctx.lineWidth = 1.5; ctx.stroke();
-    ctx.fillStyle = b.fg; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.text, 0, 0.5);
+    // Subtle landmark badge top-left of horizon
+    if (theme.landmarkName) {
+      ctx.font = '600 11px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
+      ctx.fillStyle = night ? 'rgba(226, 232, 240, 0.45)' : 'rgba(15, 23, 42, 0.35)';
+      ctx.textAlign = 'center';
+      ctx.fillText(theme.landmarkName, viewW * 0.5, Math.max(24, baseY - 54));
+    }
     ctx.restore();
   }
 
-  for (let i = particles.length - 1; i >= 0; i--) {
-    const p = particles[i]; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 80 * dt; p.life -= dt;
-    if (p.life <= 0) { particles.splice(i, 1); continue; }
-    ctx.globalAlpha = Math.max(0, p.life); ctx.fillStyle = p.color; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+  // ---------------------------------------------------------------------------
+  // Terrain, Canal Water, Bridge, and Island Slabs
+  // ---------------------------------------------------------------------------
+  function drawIslandsAndCanal(mainTheme, nbrTheme, night) {
+    // 1. Floating island soil/cliff underside for Main Island (0..13, 0..13)
+    drawIslandSlab(0, 0, 14, GRID_H, 24, '#8B7355', '#6B563E');
+
+    // 2. Floating island underside for Neighbor Island (16..22, 0..13)
+    drawIslandSlab(NBR_MIN_X, 0, GRID_W - NBR_MIN_X, GRID_H, 24, '#8B7355', '#6B563E');
+
+    // 3. Canal water surface (x=14..15, y=0..13) depressed slightly below ground
+    drawCanalWater(night);
+
+    // 4. Tiles for Main Island & Neighbor Island
+    for (let gy = 0; gy < GRID_H; gy++) {
+      for (let gx = 0; gx < GRID_W; gx++) {
+        if (gx === CANAL_X1 || gx === CANAL_X2) continue;
+        const theme = gx <= MAIN_MAX_X ? mainTheme : nbrTheme;
+        const road = isRoadTile(gx, gy);
+        const sidewalk = isSidewalkTile(gx, gy);
+
+        let fill = theme.groundColor;
+        if (road) {
+          fill = theme.roadColor;
+        } else if (sidewalk) {
+          fill = theme.sidewalkColor;
+        } else if ((gx + gy) % 2 === 1) {
+          fill = shadeHex(theme.groundColor, -0.025);
+        }
+
+        drawIsoDiamond(gx, gy, 1, 1, fill, 'rgba(15, 23, 42, 0.05)', 0.6);
+
+        // Road center dashed markings
+        if (road) {
+          drawRoadMarkings(gx, gy);
+        }
+      }
+    }
+
+    // 5. Two-lane Canal Bridge at x=14..15, y=6..7
+    drawCanalBridge(mainTheme, night);
+
+    // 6. Streetlamps along main avenue intersections
+    drawStreetLamps(night);
   }
-  for (let i = floatTexts.length - 1; i >= 0; i--) {
-    const f = floatTexts[i]; f.y -= 28 * dt; f.life -= dt;
-    if (f.life <= 0) { floatTexts.splice(i, 1); continue; }
-    ctx.save(); ctx.globalAlpha = Math.min(1, f.life / 0.5); ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center';
-    ctx.strokeStyle = '#FFF'; ctx.lineWidth = 3; ctx.strokeText(f.text, f.x, f.y);
-    ctx.fillStyle = f.color; ctx.fillText(f.text, f.x, f.y); ctx.restore();
+
+  function drawIslandSlab(gx, gy, w, h, depth, leftCol, rightCol) {
+    const p1 = isoToWorld(gx + w, gy);
+    const p2 = isoToWorld(gx + w, gy + h);
+    const p3 = isoToWorld(gx, gy + h);
+
+    // Left cliff edge
+    ctx.beginPath();
+    ctx.moveTo(p3.x, p3.y);
+    ctx.lineTo(p2.x, p2.y);
+    ctx.lineTo(p2.x, p2.y + depth);
+    ctx.lineTo(p3.x, p3.y + depth);
+    ctx.closePath();
+    ctx.fillStyle = leftCol;
+    ctx.fill();
+
+    // Right cliff edge
+    ctx.beginPath();
+    ctx.moveTo(p2.x, p2.y);
+    ctx.lineTo(p1.x, p1.y);
+    ctx.lineTo(p1.x, p1.y + depth);
+    ctx.lineTo(p2.x, p2.y + depth);
+    ctx.closePath();
+    ctx.fillStyle = rightCol;
+    ctx.fill();
   }
-  ctx.restore();
-}
+
+  function drawCanalWater(night) {
+    const waterDrop = 6;
+    const p0 = isoToWorld(CANAL_X1, 0);
+    const p1 = isoToWorld(CANAL_X2 + 1, 0);
+    const p2 = isoToWorld(CANAL_X2 + 1, GRID_H);
+    const p3 = isoToWorld(CANAL_X1, GRID_H);
+
+    // Canal bank walls
+    const bankL0 = isoToWorld(CANAL_X1, 0);
+    const bankL1 = isoToWorld(CANAL_X1, GRID_H);
+    ctx.beginPath();
+    ctx.moveTo(bankL0.x, bankL0.y);
+    ctx.lineTo(bankL1.x, bankL1.y);
+    ctx.lineTo(bankL1.x, bankL1.y + waterDrop + 18);
+    ctx.lineTo(bankL0.x, bankL0.y + waterDrop + 18);
+    ctx.closePath();
+    ctx.fillStyle = '#475569';
+    ctx.fill();
+
+    // Water surface
+    ctx.beginPath();
+    ctx.moveTo(p0.x, p0.y + waterDrop);
+    ctx.lineTo(p1.x, p1.y + waterDrop);
+    ctx.lineTo(p2.x, p2.y + waterDrop);
+    ctx.lineTo(p3.x, p3.y + waterDrop);
+    ctx.closePath();
+    ctx.fillStyle = night ? '#0C4A6E' : '#0284C7';
+    ctx.fill();
+
+    // Animated water shimmer lines
+    ctx.strokeStyle = night ? 'rgba(125, 211, 252, 0.25)' : 'rgba(224, 242, 254, 0.45)';
+    ctx.lineWidth = 1.3;
+    for (let i = 0; i < 12; i++) {
+      const flowY = ((i * 1.25 + animTime * 0.45) % (GRID_H - 0.8)) + 0.4;
+      const laneX = CANAL_X1 + 0.45 + (i % 2) * 1.05;
+      const a = isoToWorld(laneX, flowY);
+      const b = isoToWorld(laneX, flowY + 0.55);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y + waterDrop);
+      ctx.lineTo(b.x, b.y + waterDrop);
+      ctx.stroke();
+    }
+  }
+
+  function drawRoadMarkings(gx, gy) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(248, 250, 252, 0.48)';
+    ctx.lineWidth = 1.2;
+    ctx.setLineDash([4, 4]);
+
+    // Horizontal road centerline between y=6 and y=7
+    if (gy === BRIDGE_Y1 && !(gx === 6 || gx === 7)) {
+      const a = isoToWorld(gx + 0.15, gy + 1);
+      const b = isoToWorld(gx + 0.85, gy + 1);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    // Vertical road centerline between x=6 and x=7 on main island
+    if (gx === 6 && gy !== BRIDGE_Y1 && gy !== BRIDGE_Y2) {
+      const a = isoToWorld(gx + 1, gy + 0.15);
+      const b = isoToWorld(gx + 1, gy + 0.85);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawCanalBridge(theme, night) {
+    // Bridge deck (x: 14..16, y: 6..8) slightly elevated
+    drawIsoBox(CANAL_X1, BRIDGE_Y1, 2, 2, -2, 4, theme.roadColor, '#64748B', '#475569', 'rgba(15,23,42,0.2)');
+
+    // Center dashed line across bridge
+    ctx.save();
+    ctx.strokeStyle = '#FACC15';
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([5, 4]);
+    const c0 = isoToWorld(CANAL_X1 + 0.08, BRIDGE_Y2);
+    const c1 = isoToWorld(CANAL_X2 + 0.92, BRIDGE_Y2);
+    ctx.beginPath();
+    ctx.moveTo(c0.x, c0.y - 2.5);
+    ctx.lineTo(c1.x, c1.y - 2.5);
+    ctx.stroke();
+    ctx.restore();
+
+    // Bridge railings (top side y=6 and bottom side y=8)
+    const drawRail = (ry) => {
+      const a = isoToWorld(CANAL_X1, ry);
+      const b = isoToWorld(CANAL_X2 + 1, ry);
+      ctx.strokeStyle = '#CBD5E1';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y - 10);
+      ctx.lineTo(b.x, b.y - 10);
+      ctx.stroke();
+
+      for (let i = 0; i <= 4; i++) {
+        const px = CANAL_X1 + i * 0.5;
+        const pt = isoToWorld(px, ry);
+        ctx.strokeStyle = '#94A3B8';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - 2);
+        ctx.lineTo(pt.x, pt.y - 11);
+        ctx.stroke();
+      }
+    };
+    drawRail(BRIDGE_Y1 + 0.06);
+    drawRail(BRIDGE_Y2 + 0.94);
+
+    // Two bridge lamp posts
+    [
+      { x: 14.2, y: 6.08 },
+      { x: 15.8, y: 7.92 }
+    ].forEach(lp => {
+      const pt = isoToWorld(lp.x, lp.y);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y - 2);
+      ctx.lineTo(pt.x, pt.y - 24);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y - 25, 2.8, 0, Math.PI * 2);
+      ctx.fillStyle = night ? '#FEF08A' : '#E2E8F0';
+      ctx.fill();
+
+      if (night) {
+        const glow = ctx.createRadialGradient(pt.x, pt.y - 25, 1, pt.x, pt.y - 25, 22);
+        glow.addColorStop(0, 'rgba(254, 240, 138, 0.55)');
+        glow.addColorStop(1, 'rgba(254, 240, 138, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y - 25, 22, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+
+  function drawStreetLamps(night) {
+    const spots = [
+      { x: 5.9, y: 5.9 }, { x: 8.1, y: 5.9 },
+      { x: 5.9, y: 8.1 }, { x: 11.5, y: 5.9 },
+      { x: 2.5, y: 8.1 }, { x: 16.9, y: 5.9 }
+    ];
+    spots.forEach(s => {
+      const pt = isoToWorld(s.x, s.y);
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(pt.x, pt.y);
+      ctx.lineTo(pt.x, pt.y - 20);
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y - 21, 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = night ? '#FDE047' : '#CBD5E1';
+      ctx.fill();
+
+      if (night) {
+        const glow = ctx.createRadialGradient(pt.x, pt.y - 21, 1, pt.x, pt.y - 21, 18);
+        glow.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+        glow.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        ctx.fillStyle = glow;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y - 21, 18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Building Renderers (Main Kos, Support Buildings, Neighbor Kos)
+  // ---------------------------------------------------------------------------
+  function recordBuildingHitbox(building, gx, gy, w, h, totalH) {
+    const p0 = isoToWorld(gx, gy);
+    const p1 = isoToWorld(gx + w, gy);
+    const p2 = isoToWorld(gx + w, gy + h);
+    const p3 = isoToWorld(gx, gy + h);
+    const minX = Math.min(p0.x, p1.x, p2.x, p3.x);
+    const maxX = Math.max(p0.x, p1.x, p2.x, p3.x);
+    const minY = Math.min(p0.y, p1.y, p2.y, p3.y) - totalH;
+    const maxY = Math.max(p0.y, p1.y, p2.y, p3.y);
+    buildingHitboxes.push({
+      building,
+      minX,
+      maxX,
+      minY,
+      maxY,
+      depth: gx + gy + w + h
+    });
+  }
+
+  function drawKosBuilding(opts) {
+    const {
+      gx, gy, floors, theme, wallColor, roofColor, accentColor,
+      night, label, onlineDot, isNeighbor, buildingRef
+    } = opts;
+
+    const w = 2;
+    const h = 2;
+    const fCount = Math.max(1, Math.min(6, Math.round(floors || 1)));
+    const floorH = 22;
+    const totalWallH = fCount * floorH;
+    const wallLeft = wallColor || theme.kosWall;
+    const wallRight = shadeHex(wallLeft, -0.14);
+    const wallTop = shadeHex(wallLeft, 0.05);
+    const roofCol = roofColor || theme.kosRoof;
+    const accent = accentColor || theme.kosAccent;
+
+    // Ground courtyard pad & soft shadow
+    drawIsoDiamond(gx - 0.04, gy - 0.04, w + 0.08, h + 0.08, 'rgba(15, 23, 42, 0.12)');
+    drawIsoBox(gx + 0.06, gy + 0.06, w - 0.12, h - 0.12, 0, 4, '#CBD5E1', '#94A3B8', '#64748B');
+
+    // Draw each floor stacked cleanly
+    for (let fl = 0; fl < fCount; fl++) {
+      const z0 = 4 + fl * floorH;
+      drawIsoBox(
+        gx + 0.1, gy + 0.1, w - 0.2, h - 0.2,
+        z0, floorH,
+        wallTop, wallLeft, wallRight,
+        'rgba(15, 23, 42, 0.12)'
+      );
+
+      // Floor divider trim / balcony ledge
+      if (fl > 0) {
+        drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0, 1, z0, z0 + 2.4, accent);
+        drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0, 1, z0, z0 + 2.4, shadeHex(accent, -0.18));
+      }
+
+      // District facade texture details
+      if (theme.id === 'industri') {
+        // Exposed brick horizontal courses
+        for (let b = 5; b < floorH; b += 6) {
+          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.02, 0.98, z0 + b, z0 + b + 0.8, 'rgba(124, 45, 18, 0.22)');
+          drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.02, 0.98, z0 + b, z0 + b + 0.8, 'rgba(67, 20, 7, 0.24)');
+        }
+      } else if (theme.id === 'cbd') {
+        // Glass-concrete curtain band
+        const glassCol = night ? 'rgba(56, 189, 248, 0.35)' : 'rgba(14, 165, 233, 0.26)';
+        drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.05, 0.95, z0 + 5, z0 + floorH - 4, glassCol);
+        drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, 0.05, 0.95, z0 + 5, z0 + floorH - 4, shadeHex('#0284C7', -0.15));
+      }
+
+      // Windows on Left & Right faces (3 windows per side; floor 0 center has entrance door)
+      for (let wi = 0; wi < 3; wi++) {
+        const u0 = 0.10 + wi * 0.30;
+        const u1 = u0 + 0.20;
+        const lit = night && ((fl + wi + Math.floor(gx)) % 4 !== 0);
+        const winFill = lit ? '#FEF08A' : (theme.id === 'cbd' ? '#38BDF8' : '#475569');
+        const winStroke = lit ? '#F59E0B' : 'rgba(15, 23, 42, 0.35)';
+
+        // Left face: main entrance door on floor 0 middle
+        if (fl === 0 && wi === 1) {
+          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0, u1, z0, z0 + 14, '#78350F', '#451A03');
+          // Awning over entrance
+          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0 - 0.04, u1 + 0.04, z0 + 14, z0 + 16.5, accent);
+        } else {
+          drawLeftWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0, u1, z0 + 6, z0 + 16, winFill, winStroke);
+        }
+
+        // Right face windows
+        const litR = night && ((fl * 2 + wi + 1) % 3 !== 0);
+        const winFillR = litR ? '#FDE047' : (theme.id === 'cbd' ? '#0284C7' : '#334155');
+        drawRightWallQuad(gx + 0.1, gy + 0.1, w - 0.2, h - 0.2, u0, u1, z0 + 6, z0 + 16, winFillR, winStroke);
+      }
+    }
+
+    // Roof geometry based on district architectural style
+    const roofBaseZ = 4 + totalWallH;
+    let roofH = 18;
+    if (theme.id === 'heritage') {
+      // Classic Javanese two-tier Limasan roof
+      drawLimasanRoof(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 13, roofCol, 0.24);
+      drawLimasanRoof(gx + 0.38, gy + 0.38, w - 0.76, h - 0.76, roofBaseZ + 11, 13, shadeHex(roofCol, 0.06), 0.42);
+      roofH = 26;
+    } else if (theme.id === 'cbd') {
+      // Flat glass-concrete parapet with rooftop mechanical/lounge penthouse
+      drawIsoBox(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 5, roofCol, shadeHex(roofCol, -0.15), shadeHex(roofCol, -0.25));
+      drawIsoBox(gx + 0.45, gy + 0.45, 0.85, 0.85, roofBaseZ + 5, 9, '#CBD5E1', '#64748B', '#475569');
+      // Accent beacon stripe
+      drawLeftWallQuad(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, 0, 1, roofBaseZ + 2, roofBaseZ + 4, accent);
+      drawRightWallQuad(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, 0, 1, roofBaseZ + 2, roofBaseZ + 4, accent);
+      roofH = 15;
+    } else if (theme.id === 'industri') {
+      // Industrial flat-pitched metal roof with water tank
+      drawIsoBox(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 4, roofCol, '#27272A', '#18181B');
+      drawLimasanRoof(gx + 0.12, gy + 0.12, w - 0.24, h - 0.24, roofBaseZ + 4, 10, roofCol, 0.18);
+      // Orange water tank (toren air)
+      drawIsoBox(gx + 1.25, gy + 0.25, 0.4, 0.4, roofBaseZ + 6, 9, '#F97316', '#EA580C', '#C2410C');
+      roofH = 16;
+    } else {
+      // Kampus modern clean hipped roof + solar/accent trim
+      drawLimasanRoof(gx + 0.08, gy + 0.08, w - 0.16, h - 0.16, roofBaseZ, 18, roofCol, 0.30);
+      roofH = 19;
+    }
+
+    const totalH = roofBaseZ + roofH;
+    if (buildingRef) {
+      recordBuildingHitbox(buildingRef, gx, gy, w, h, totalH);
+    }
+
+    // Floating signboard label
+    const topCenter = isoToWorld(gx + 1, gy + 1);
+    if (isNeighbor) {
+      const labelY = topCenter.y - totalH - 12;
+      drawWorldLabel(
+        topCenter.x,
+        labelY,
+        label || 'Pulau Tetangga',
+        'rgba(15, 23, 42, 0.88)',
+        '#F8FAFC',
+        onlineDot ? '#22C55E' : '#94A3B8'
+      );
+      neighborBannerBox = {
+        minX: topCenter.x - 75,
+        maxX: topCenter.x + 75,
+        minY: labelY - 22,
+        maxY: labelY + totalH + 30
+      };
+    } else if (label) {
+      drawWorldLabel(topCenter.x, topCenter.y - totalH - 8, label, 'rgba(15, 23, 42, 0.80)', '#F8FAFC');
+    }
+  }
+
+  function drawSupportBuilding(b, night) {
+    const gx = b.x;
+    const gy = b.y;
+    const type = b.type;
+    let totalH = 26;
+
+    // Subtle ground shadow
+    drawIsoDiamond(gx + 0.02, gy + 0.02, 0.96, 0.96, 'rgba(15, 23, 42, 0.10)');
+
+    if (type === 'parkir_motor') {
+      // Paved lot + 4 steel poles + semi-translucent canopy + 3 motorcycles
+      drawIsoDiamond(gx + 0.05, gy + 0.05, 0.9, 0.9, '#64748B', '#475569', 0.8);
+      // 3 parked motorcycles
+      const bikes = [[0.26, 0.32, '#DC2626'], [0.52, 0.45, '#1D4ED8'], [0.38, 0.68, '#0F766E']];
+      bikes.forEach(([bx, by, col]) => {
+        const p = isoToWorld(gx + bx, gy + by);
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(p.x - 5, p.y - 2, 10, 3);
+        ctx.fillStyle = col;
+        ctx.fillRect(p.x - 4, p.y - 6, 8, 4);
+      });
+      // Canopy poles
+      [[0.12, 0.12], [0.88, 0.12], [0.88, 0.88], [0.12, 0.88]].forEach(([px, py]) => {
+        const pt = isoToWorld(gx + px, gy + py);
+        ctx.strokeStyle = '#334155';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y);
+        ctx.lineTo(pt.x, pt.y - 16);
+        ctx.stroke();
+      });
+      // Canopy roof
+      drawIsoBox(gx + 0.06, gy + 0.06, 0.88, 0.88, 15, 2.5, 'rgba(56, 189, 248, 0.72)', '#0284C7', '#0369A1');
+      totalH = 20;
+    } else if (type === 'taman_gazebo') {
+      // Lush grass + stone path + wooden gazebo + tree
+      drawIsoDiamond(gx + 0.04, gy + 0.04, 0.92, 0.92, '#4ADE80', '#16A34A', 0.8);
+      // Gazebo wooden deck
+      drawIsoBox(gx + 0.22, gy + 0.22, 0.56, 0.56, 0, 3, '#D97706', '#B45309', '#92400E');
+      // 4 wooden posts
+      [[0.26, 0.26], [0.74, 0.26], [0.74, 0.74], [0.26, 0.74]].forEach(([px, py]) => {
+        const pt = isoToWorld(gx + px, gy + py);
+        ctx.strokeStyle = '#78350F';
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+        ctx.moveTo(pt.x, pt.y - 3);
+        ctx.lineTo(pt.x, pt.y - 15);
+        ctx.stroke();
+      });
+      // Gazebo limasan roof
+      drawLimasanRoof(gx + 0.18, gy + 0.18, 0.64, 0.64, 15, 10, '#9A3412', 0.42);
+      // Corner ornamental tree
+      const tp = isoToWorld(gx + 0.82, gy + 0.24);
+      ctx.strokeStyle = '#78350F';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(tp.x, tp.y);
+      ctx.lineTo(tp.x, tp.y - 10);
+      ctx.stroke();
+      ctx.fillStyle = '#15803D';
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y - 14, 7.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#22C55E';
+      ctx.beginPath();
+      ctx.arc(tp.x - 2, tp.y - 16, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      totalH = 26;
+    } else if (type === 'warkop') {
+      // Warm neighborhood coffee shop with striped awning & outdoor table
+      drawIsoBox(gx + 0.12, gy + 0.12, 0.76, 0.76, 0, 17, '#FDE68A', '#FEF3C7', '#E7D5B4', 'rgba(120,53,15,0.2)');
+      // Service counter window
+      drawLeftWallQuad(gx + 0.12, gy + 0.12, 0.76, 0.76, 0.14, 0.86, 6, 13, night ? '#FEF08A' : '#78350F');
+      // Awning roof overhang
+      drawIsoBox(gx + 0.08, gy + 0.08, 0.84, 0.84, 17, 4, '#EA580C', '#C2410C', '#9A3412');
+      // Striped awning band on front
+      for (let s = 0; s < 4; s++) {
+        drawLeftWallQuad(
+          gx + 0.08, gy + 0.08, 0.84, 0.84,
+          s * 0.25, (s + 1) * 0.25, 14, 17,
+          s % 2 === 0 ? '#F97316' : '#FFFBEB'
+        );
+      }
+      totalH = 24;
+    } else if (type === 'laundry') {
+      // Clean cyan-white laundry shop with two round washing machine portholes
+      drawIsoBox(gx + 0.12, gy + 0.12, 0.76, 0.76, 0, 19, '#E0F2FE', '#F8FAFC', '#CBD5E1', 'rgba(2,132,199,0.25)');
+      // Blue signage fascia
+      drawLeftWallQuad(gx + 0.12, gy + 0.12, 0.76, 0.76, 0, 1, 15, 19, '#0284C7');
+      drawRightWallQuad(gx + 0.12, gy + 0.12, 0.76, 0.76, 0, 1, 15, 19, '#0369A1');
+      // Window with 2 front-load washer drums
+      drawLeftWallQuad(gx + 0.12, gy + 0.12, 0.76, 0.76, 0.12, 0.88, 3, 13, night ? '#BAE6FD' : '#E0F2FE', '#0284C7');
+      const m1 = isoToWorld(gx + 0.36, gy + 0.88);
+      const m2 = isoToWorld(gx + 0.66, gy + 0.88);
+      [m1, m2].forEach(mp => {
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y - 7.5, 3.2, 0, Math.PI * 2);
+        ctx.fillStyle = '#0369A1';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(mp.x, mp.y - 7.5, 1.8, 0, Math.PI * 2);
+        ctx.fillStyle = '#E0F2FE';
+        ctx.fill();
+      });
+      totalH = 22;
+    } else if (type === 'minimarket') {
+      // Iconic Indonesian 24h convenience store with tri-color band
+      drawIsoBox(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 22, '#F1F5F9', '#FFFFFF', '#E2E8F0', 'rgba(15,23,42,0.18)');
+      // Tri-color parapet stripes (red, yellow, blue)
+      drawLeftWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 1, 19.5, 22, '#DC2626');
+      drawLeftWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 1, 17.5, 19.5, '#FACC15');
+      drawLeftWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 1, 15.8, 17.5, '#2563EB');
+
+      drawRightWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 1, 19.5, 22, '#B91C1C');
+      drawRightWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 1, 17.5, 19.5, '#EAB308');
+      drawRightWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0, 1, 15.8, 17.5, '#1D4ED8');
+
+      // Bright glass storefront
+      drawLeftWallQuad(gx + 0.08, gy + 0.08, 0.84, 0.84, 0.12, 0.88, 2, 13.5, night ? '#FEF9C3' : '#BAE6FD', '#0284C7');
+      totalH = 25;
+    } else if (type === 'pos_satpam') {
+      // Compact security guard post with red-white boom barrier
+      drawIsoBox(gx + 0.22, gy + 0.22, 0.56, 0.56, 0, 16, '#E2E8F0', '#F8FAFC', '#CBD5E1', 'rgba(15,23,42,0.2)');
+      drawLeftWallQuad(gx + 0.22, gy + 0.22, 0.56, 0.56, 0, 1, 0, 6, '#0F766E');
+      drawRightWallQuad(gx + 0.22, gy + 0.22, 0.56, 0.56, 0, 1, 0, 6, '#115E59');
+      drawLeftWallQuad(gx + 0.22, gy + 0.22, 0.56, 0.56, 0.18, 0.82, 8, 14, night ? '#FEF08A' : '#38BDF8');
+      drawLimasanRoof(gx + 0.16, gy + 0.16, 0.68, 0.68, 16, 7, '#0F766E', 0.35);
+      // Portal boom arm
+      const pA = isoToWorld(gx + 0.82, gy + 0.82);
+      const pB = isoToWorld(gx + 0.96, gy + 0.42);
+      ctx.strokeStyle = '#DC2626';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(pA.x, pA.y - 7);
+      ctx.lineTo(pB.x, pB.y - 9);
+      ctx.stroke();
+      totalH = 24;
+    } else if (type === 'tps_genset') {
+      // Enclosed industrial generator room + waste bin
+      drawIsoBox(gx + 0.12, gy + 0.14, 0.62, 0.72, 0, 15, '#71717A', '#52525B', '#3F3F46', '#27272A');
+      // Ventilation louvers
+      for (let v = 4; v <= 11; v += 3) {
+        drawLeftWallQuad(gx + 0.12, gy + 0.14, 0.62, 0.72, 0.16, 0.84, v, v + 1.2, '#18181B');
+      }
+      // Exhaust stack
+      const ex = isoToWorld(gx + 0.28, gy + 0.28);
+      ctx.strokeStyle = '#27272A';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(ex.x, ex.y - 15);
+      ctx.lineTo(ex.x, ex.y - 23);
+      ctx.stroke();
+      // Closed waste bin next to genset
+      drawIsoBox(gx + 0.76, gy + 0.54, 0.2, 0.3, 0, 8, '#16A34A', '#15803D', '#166534');
+      // Power indicator LED
+      const led = isoToWorld(gx + 0.64, gy + 0.86);
+      ctx.beginPath();
+      ctx.arc(led.x, led.y - 12, 2.2, 0, Math.PI * 2);
+      ctx.fillStyle = '#22C55E';
+      ctx.fill();
+      totalH = 24;
+    } else {
+      // Generic fallback building
+      drawIsoBox(gx + 0.12, gy + 0.12, 0.76, 0.76, 0, 18, '#E2E8F0', '#CBD5E1', '#94A3B8');
+      totalH = 20;
+    }
+
+    if (b.id) {
+      recordBuildingHitbox(b, gx, gy, 1, 1, totalH);
+    }
+
+    const labelText = BUILDING_LABELS[type] || type;
+    const center = isoToWorld(gx + 0.5, gy + 0.5);
+    drawWorldLabel(center.x, center.y - totalH - 5, labelText, 'rgba(15, 23, 42, 0.74)', '#F8FAFC');
+  }
+
+  // ---------------------------------------------------------------------------
+  // NPC Agent Renderer (Proportional Body, Hijab/Hair, Umbrella, Box, Bubble)
+  // ---------------------------------------------------------------------------
+  function drawNpcAgent(a) {
+    const pos = isoToWorld(a.x + 0.5, a.y + 0.5);
+    const av = a.avatar || {};
+    const skin = av.skin || '#E8BA94';
+    const outfit = av.outfitColor || '#1E3A8A';
+    const hair = av.hairColor || '#1E1B18';
+    const hairStyle = av.hair || 'pendek';
+    const isHijab = hairStyle === 'hijab_modern' || hairStyle === 'hijab_pashmina';
+    const isPeci = hairStyle === 'peci_nasional';
+
+    const walking = a.state === 'WALKING';
+    const phase = animTime * 8.5 + (a.x + a.y) * 2.1;
+    const bob = walking ? Math.abs(Math.sin(phase)) * 2.2 : Math.sin(animTime * 2.2 + a.x) * 0.4;
+    const stride = walking ? Math.sin(phase) * 2.6 : 0;
+
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+
+    // Ground shadow
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.24)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 5.8, 2.8, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Legs
+    ctx.strokeStyle = '#1E293B';
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-2, -6 - bob);
+    ctx.lineTo(-2 - stride * 0.6, -0.5);
+    ctx.moveTo(2, -6 - bob);
+    ctx.lineTo(2 + stride * 0.6, -0.5);
+    ctx.stroke();
+
+    // Torso / outfit
+    ctx.fillStyle = outfit;
+    drawRoundedRect(-4.6, -15.5 - bob, 9.2, 10, 3);
+    ctx.fill();
+
+    // Subtle collar/shirt detail
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.32)';
+    ctx.fillRect(-1.2, -15 - bob, 2.4, 4);
+
+    // Head
+    const headY = -20.2 - bob;
+    ctx.fillStyle = skin;
+    ctx.beginPath();
+    ctx.arc(0, headY, 4.4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Hair / Hijab / Peci
+    if (isHijab) {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.arc(0, headY - 0.6, 4.8, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.lineTo(4.6, headY + 4.4);
+      ctx.quadraticCurveTo(0, headY + 6.2, -4.6, headY + 4.4);
+      ctx.closePath();
+      ctx.fill();
+      // Face oval visible inside hijab
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      ctx.ellipse(0, headY + 0.5, 3.1, 3.3, 0, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (isPeci) {
+      ctx.fillStyle = '#111827';
+      drawRoundedRect(-4.2, headY - 6.2, 8.4, 3.8, 1.5);
+      ctx.fill();
+    } else {
+      ctx.fillStyle = hair;
+      ctx.beginPath();
+      ctx.arc(0, headY - 1.2, 4.4, Math.PI, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Carrying parcel box (courier)
+    if (a.carryingBox) {
+      ctx.fillStyle = '#D97706';
+      ctx.fillRect(2.5, -13.5 - bob, 7.5, 6.2);
+      ctx.strokeStyle = '#92400E';
+      ctx.lineWidth = 0.8;
+      ctx.strokeRect(2.5, -13.5 - bob, 7.5, 6.2);
+      ctx.fillStyle = '#FDE68A';
+      ctx.fillRect(5.4, -13.5 - bob, 1.8, 6.2);
+    }
+
+    // Umbrella when raining/storming
+    if (a.hasUmbrella) {
+      const umbY = headY - 7.5;
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(3.5, -11 - bob);
+      ctx.lineTo(0, umbY);
+      ctx.stroke();
+
+      ctx.fillStyle = outfit;
+      ctx.beginPath();
+      ctx.arc(0, umbY + 1, 9.5, Math.PI, Math.PI * 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  function drawNpcBubble(a) {
+    if (!a.bubble) return;
+    const pos = isoToWorld(a.x + 0.5, a.y + 0.5);
+    const yOff = a.hasUmbrella ? 42 : 34;
+    const text = String(a.bubble);
+
+    ctx.save();
+    ctx.font = '600 9.5px "Plus Jakarta Sans", "Inter", system-ui, sans-serif';
+    const tw = ctx.measureText(text).width;
+    const padX = 8;
+    const bw = tw + padX * 2;
+    const bh = 18;
+    const bx = pos.x - bw * 0.5;
+    const by = pos.y - yOff - bh;
+
+    drawRoundedRect(bx, by, bw, bh, 8);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(15, 23, 42, 0.22)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+
+    // Pointer triangle
+    ctx.beginPath();
+    ctx.moveTo(pos.x - 4, by + bh);
+    ctx.lineTo(pos.x + 4, by + bh);
+    ctx.lineTo(pos.x, by + bh + 4.5);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+    ctx.fill();
+
+    ctx.fillStyle = '#0F172A';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, pos.x, by + bh * 0.5 + 0.5);
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Edit Layout Mode Grid & Placement Validation Overlay
+  // ---------------------------------------------------------------------------
+  function validatePlacement(G, type, gx, gy) {
+    const def = (global.JKData && global.JKData.PLACEABLES && global.JKData.PLACEABLES[type]) || { w: 1, h: 1, needsRoad: true };
+    const w = def.w || 1;
+    const h = def.h || 1;
+
+    // Bounds check within Main Island (0..13, 0..13)
+    if (gx < 0 || gy < 0 || gx + w - 1 > MAIN_MAX_X || gy + h - 1 >= GRID_H) {
+      return { valid: false, reason: 'Di luar Pulau Utama', w, h };
+    }
+
+    // Cannot place on main road
+    for (let dy = 0; dy < h; dy++) {
+      for (let dx = 0; dx < w; dx++) {
+        if (isRoadTile(gx + dx, gy + dy)) {
+          return { valid: false, reason: 'Terhalang jalan raya', w, h };
+        }
+      }
+    }
+
+    // Check overlap with existing buildings
+    const list = (G && G.buildings) || [];
+    for (let i = 0; i < list.length; i++) {
+      const b = list[i];
+      const bDef = (global.JKData && global.JKData.PLACEABLES && global.JKData.PLACEABLES[b.type]) || { w: 1, h: 1 };
+      const bw = bDef.w || 1;
+      const bh = bDef.h || 1;
+      const overlap = !(gx + w <= b.x || gx >= b.x + bw || gy + h <= b.y || gy >= b.y + bh);
+      if (overlap) {
+        return { valid: false, reason: 'Lahan terisi', w, h };
+      }
+    }
+
+    // Road access check
+    if (def.needsRoad) {
+      const hasRoad = global.JKNpcAI && typeof global.JKNpcAI.checkRoadAccess === 'function'
+        ? global.JKNpcAI.checkRoadAccess(list, gx, gy, w, h)
+        : true;
+      if (!hasRoad) {
+        return { valid: false, reason: 'Butuh akses jalan', w, h };
+      }
+    }
+
+    return { valid: true, reason: 'Siap bangun', w, h };
+  }
+
+  function drawEditOverlay(G) {
+    if (!editMode) return;
+
+    // Grid overlay across Main Island 0..13, 0..13
+    for (let gy = 0; gy < GRID_H; gy++) {
+      for (let gx = 0; gx <= MAIN_MAX_X; gx++) {
+        const road = isRoadTile(gx, gy);
+        drawIsoDiamond(
+          gx, gy, 1, 1,
+          road ? 'rgba(148, 163, 184, 0.14)' : 'rgba(255, 255, 255, 0.08)',
+          'rgba(15, 23, 42, 0.24)',
+          0.9
+        );
+      }
+    }
+
+    // Hover highlight
+    if (hoverTile && hoverTile.gx >= 0 && hoverTile.gx <= MAIN_MAX_X && hoverTile.gy >= 0 && hoverTile.gy < GRID_H) {
+      const check = validatePlacement(G, placingType || 'parkir_motor', hoverTile.gx, hoverTile.gy);
+      const fillCol = check.valid ? 'rgba(34, 197, 94, 0.42)' : 'rgba(239, 68, 68, 0.45)';
+      const strokeCol = check.valid ? '#15803D' : '#B91C1C';
+
+      drawIsoDiamond(hoverTile.gx, hoverTile.gy, check.w, check.h, fillCol, strokeCol, 2.0);
+      drawIsoBox(
+        hoverTile.gx + 0.1, hoverTile.gy + 0.1,
+        check.w - 0.2, check.h - 0.2,
+        0, 14,
+        check.valid ? 'rgba(74, 222, 128, 0.35)' : 'rgba(248, 113, 113, 0.35)',
+        check.valid ? 'rgba(34, 197, 94, 0.30)' : 'rgba(239, 68, 68, 0.30)',
+        check.valid ? 'rgba(22, 163, 74, 0.30)' : 'rgba(220, 38, 38, 0.30)',
+        strokeCol
+      );
+
+      const c = isoToWorld(hoverTile.gx + check.w * 0.5, hoverTile.gy + check.h * 0.5);
+      drawWorldLabel(
+        c.x,
+        c.y - 22,
+        check.reason,
+        check.valid ? 'rgba(21, 128, 61, 0.92)' : 'rgba(185, 28, 28, 0.92)',
+        '#FFFFFF'
+      );
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Weather & Time-of-Day Lighting Post-Pass (Screen Space)
+  // ---------------------------------------------------------------------------
+  function updateAndDrawWeather(weather, hour, dt) {
+    const phase = getTimePhase(hour);
+
+    // Time-of-day atmospheric tint
+    if (phase === 'pagi') {
+      ctx.fillStyle = 'rgba(254, 243, 199, 0.10)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    } else if (phase === 'sore') {
+      ctx.fillStyle = 'rgba(234, 88, 12, 0.14)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    } else if (phase === 'malam') {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+
+    if (weather === 'mendung') {
+      ctx.fillStyle = 'rgba(51, 65, 85, 0.14)';
+      ctx.fillRect(0, 0, viewW, viewH);
+    }
+
+    const isRain = weather === 'hujan' || weather === 'badai';
+    if (!isRain) {
+      rainDrops.length = 0;
+      ripples.length = 0;
+      return;
+    }
+
+    const targetDrops = weather === 'badai' ? 140 : 82;
+    while (rainDrops.length < targetDrops) {
+      rainDrops.push({
+        x: Math.random() * (viewW + 140) - 70,
+        y: Math.random() * viewH,
+        len: (weather === 'badai' ? 18 : 12) + Math.random() * 10,
+        speed: (weather === 'badai' ? 680 : 460) + Math.random() * 160
+      });
+    }
+    if (rainDrops.length > targetDrops) rainDrops.length = targetDrops;
+
+    // Slanted rain streaks
+    const windX = weather === 'badai' ? -185 : -95;
+    ctx.save();
+    ctx.strokeStyle = weather === 'badai' ? 'rgba(224, 242, 254, 0.56)' : 'rgba(224, 242, 254, 0.44)';
+    ctx.lineWidth = weather === 'badai' ? 1.35 : 1.05;
+    ctx.beginPath();
+    for (let i = 0; i < rainDrops.length; i++) {
+      const d = rainDrops[i];
+      d.x += windX * dt;
+      d.y += d.speed * dt;
+      if (d.y > viewH + 20 || d.x < -80) {
+        d.x = Math.random() * (viewW + 180);
+        d.y = -20;
+        if (ripples.length < 28 && Math.random() < 0.32) {
+          ripples.push({
+            x: Math.random() * viewW,
+            y: viewH * 0.25 + Math.random() * (viewH * 0.7),
+            r: 1.5,
+            maxR: 10 + Math.random() * 8,
+            alpha: 0.55
+          });
+        }
+      }
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x + windX * 0.025, d.y + d.len);
+    }
+    ctx.stroke();
+
+    // Ground/water rain ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += dt * 24;
+      rp.alpha -= dt * 0.9;
+      if (rp.alpha <= 0 || rp.r >= rp.maxR) {
+        ripples.splice(i, 1);
+        continue;
+      }
+      ctx.strokeStyle = `rgba(224, 242, 254, ${rp.alpha.toFixed(2)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.45, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Occasional storm lightning flash
+    if (weather === 'badai') {
+      lightningCooldown -= dt;
+      if (lightningCooldown <= 0) {
+        lightningAlpha = 0.42;
+        lightningCooldown = 4.5 + Math.random() * 6.5;
+      }
+      if (lightningAlpha > 0) {
+        ctx.fillStyle = `rgba(241, 245, 249, ${lightningAlpha.toFixed(2)})`;
+        ctx.fillRect(0, 0, viewW, viewH);
+        lightningAlpha = Math.max(0, lightningAlpha - dt * 1.6);
+      }
+    }
+    ctx.restore();
+  }
+
+  // ---------------------------------------------------------------------------
+  // Camera Sizing, Clamping & Input Handling
+  // ---------------------------------------------------------------------------
+  function resizeCanvas() {
+    if (!canvas) return;
+    const rect = canvas.parentElement ? canvas.parentElement.getBoundingClientRect() : canvas.getBoundingClientRect();
+    const nextW = Math.max(320, Math.floor(rect.width || window.innerWidth));
+    const nextH = Math.max(240, Math.floor(rect.height || window.innerHeight));
+    dpr = Math.min(2.5, window.devicePixelRatio || 1);
+
+    if (canvas.width !== Math.floor(nextW * dpr) || canvas.height !== Math.floor(nextH * dpr)) {
+      canvas.width = Math.floor(nextW * dpr);
+      canvas.height = Math.floor(nextH * dpr);
+      canvas.style.width = nextW + 'px';
+      canvas.style.height = nextH + 'px';
+    }
+    viewW = nextW;
+    viewH = nextH;
+
+    if (!cam.initialized) {
+      cam.initialized = true;
+      cam.zoom = cam.tz = viewW < 640 ? 0.72 : 0.96;
+      centerOnImmediate(9.5, 6.8);
+    }
+  }
+
+  function centerOnImmediate(gx, gy) {
+    const w = isoToWorld(gx, gy);
+    cam.x = cam.tx = viewW * 0.5 - w.x * cam.zoom;
+    cam.y = cam.ty = viewH * 0.54 - w.y * cam.zoom;
+  }
+
+  function applyZoomAtPoint(nextZoom, screenX, screenY, immediate) {
+    const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, nextZoom));
+    const wx = (screenX - cam.tx) / cam.tz;
+    const wy = (screenY - cam.ty) / cam.tz;
+    cam.tz = clamped;
+    cam.tx = screenX - wx * clamped;
+    cam.ty = screenY - wy * clamped;
+    if (immediate) {
+      cam.zoom = cam.tz;
+      cam.x = cam.tx;
+      cam.y = cam.ty;
+    }
+  }
+
+  function handleCanvasTap(sx, sy) {
+    const wx = (sx - cam.x) / cam.zoom;
+    const wy = (sy - cam.y) / cam.zoom;
+    const iso = screenToIso(sx, sy);
+    const gx = Math.floor(iso.gx);
+    const gy = Math.floor(iso.gy);
+
+    // Edit Mode prioritizes Main Island grid clicks
+    if (editMode) {
+      if (gx >= 0 && gx <= MAIN_MAX_X && gy >= 0 && gy < GRID_H) {
+        if (callbacks.onTileClick) callbacks.onTileClick(gx, gy);
+      }
+      return;
+    }
+
+    // 1. Check Neighbor Island banner or tiles (x: 16..22)
+    if (neighborBannerBox && wx >= neighborBannerBox.minX && wx <= neighborBannerBox.maxX && wy >= neighborBannerBox.minY && wy <= neighborBannerBox.maxY) {
+      if (callbacks.onNeighborClick) callbacks.onNeighborClick();
+      return;
+    }
+    if (gx >= NBR_MIN_X && gx < GRID_W && gy >= 0 && gy < GRID_H) {
+      if (callbacks.onNeighborClick) callbacks.onNeighborClick();
+      return;
+    }
+
+    // 2. Check Main Island building visual hitboxes (front-most first)
+    const sortedHits = buildingHitboxes.slice().sort((a, b) => b.depth - a.depth);
+    for (let i = 0; i < sortedHits.length; i++) {
+      const hb = sortedHits[i];
+      if (wx >= hb.minX && wx <= hb.maxX && wy >= hb.minY && wy <= hb.maxY) {
+        if (callbacks.onBuildingClick) callbacks.onBuildingClick(hb.building);
+        return;
+      }
+    }
+
+    // 3. Fallback tile click on Main Island
+    if (gx >= 0 && gx <= MAIN_MAX_X && gy >= 0 && gy < GRID_H) {
+      if (callbacks.onTileClick) callbacks.onTileClick(gx, gy);
+    }
+  }
+
+  function bindEvents() {
+    if (!canvas) return;
+    canvas.style.touchAction = 'none';
+
+    const getLocalPos = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return { x: e.clientX - r.left, y: e.clientY - r.top };
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const pos = getLocalPos(e);
+      activePointers.set(e.pointerId, pos);
+      try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+      if (activePointers.size === 1) {
+        isDragging = true;
+        dragMoved = false;
+        dragStartX = lastDragX = pos.x;
+        dragStartY = lastDragY = pos.y;
+      } else if (activePointers.size === 2) {
+        isDragging = false;
+        dragMoved = true;
+        const pts = Array.from(activePointers.values());
+        pinchStartDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+        pinchStartZoom = cam.tz;
+        pinchMidX = (pts[0].x + pts[1].x) * 0.5;
+        pinchMidY = (pts[0].y + pts[1].y) * 0.5;
+      }
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      const pos = getLocalPos(e);
+      if (activePointers.has(e.pointerId)) {
+        activePointers.set(e.pointerId, pos);
+      }
+
+      // Hover tile tracking for edit mode
+      const iso = screenToIso(pos.x, pos.y);
+      hoverTile = { gx: Math.floor(iso.gx), gy: Math.floor(iso.gy) };
+
+      if (activePointers.size === 2) {
+        const pts = Array.from(activePointers.values());
+        const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y) || 1;
+        const midX = (pts[0].x + pts[1].x) * 0.5;
+        const midY = (pts[0].y + pts[1].y) * 0.5;
+        const scale = dist / pinchStartDist;
+
+        // Pan by midpoint delta + zoom around midpoint
+        cam.tx += midX - pinchMidX;
+        cam.ty += midY - pinchMidY;
+        cam.x = cam.tx;
+        cam.y = cam.ty;
+        pinchMidX = midX;
+        pinchMidY = midY;
+        applyZoomAtPoint(pinchStartZoom * scale, midX, midY, true);
+        return;
+      }
+
+      if (isDragging && activePointers.size === 1) {
+        const dx = pos.x - lastDragX;
+        const dy = pos.y - lastDragY;
+        lastDragX = pos.x;
+        lastDragY = pos.y;
+
+        if (Math.hypot(pos.x - dragStartX, pos.y - dragStartY) > 7) {
+          dragMoved = true;
+        }
+        cam.tx += dx;
+        cam.ty += dy;
+        cam.x = cam.tx;
+        cam.y = cam.ty;
+      }
+    });
+
+    const onPointerUp = (e) => {
+      const pos = getLocalPos(e);
+      const wasSingle = activePointers.size === 1;
+      activePointers.delete(e.pointerId);
+
+      if (wasSingle && isDragging && !dragMoved) {
+        handleCanvasTap(pos.x, pos.y);
+      }
+      if (activePointers.size === 0) {
+        isDragging = false;
+      } else if (activePointers.size === 1) {
+        // Smooth handoff back to 1-finger drag after pinch
+        const rem = Array.from(activePointers.values())[0];
+        isDragging = true;
+        dragMoved = true;
+        lastDragX = rem.x;
+        lastDragY = rem.y;
+      }
+    };
+
+    canvas.addEventListener('pointerup', onPointerUp);
+    canvas.addEventListener('pointercancel', onPointerUp);
+    canvas.addEventListener('pointerleave', () => {
+      if (activePointers.size === 0) hoverTile = null;
+    });
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const pos = getLocalPos(e);
+      const factor = e.deltaY < 0 ? 1.1 : 0.91;
+      applyZoomAtPoint(cam.tz * factor, pos.x, pos.y, false);
+    }, { passive: false });
+
+    window.addEventListener('resize', resizeCanvas);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Public API: window.JKRenderer
+  // ---------------------------------------------------------------------------
+  const JKRenderer = {
+    init(targetCanvas, cbs) {
+      canvas = targetCanvas;
+      ctx = canvas ? canvas.getContext('2d') : null;
+      callbacks = cbs || {};
+      cam.initialized = false;
+      resizeCanvas();
+      bindEvents();
+    },
+
+    setEditMode(active, type) {
+      editMode = Boolean(active);
+      placingType = type || null;
+    },
+
+    centerOn(gx, gy) {
+      const w = isoToWorld(gx, gy);
+      cam.tx = viewW * 0.5 - w.x * cam.tz;
+      cam.ty = viewH * 0.54 - w.y * cam.tz;
+    },
+
+    zoomBy(factor) {
+      const f = Number(factor) || 1;
+      applyZoomAtPoint(cam.tz * f, viewW * 0.5, viewH * 0.5, false);
+    },
+
+    render(G, dt) {
+      if (!canvas || !ctx || !G) return;
+      lastG = G;
+      const safeDt = Math.max(0.001, Math.min(0.1, Number(dt) || 0.016));
+      animTime += safeDt;
+
+      resizeCanvas();
+
+      // Smooth camera interpolation
+      const lerp = 1 - Math.exp(-safeDt * 12);
+      cam.x += (cam.tx - cam.x) * lerp;
+      cam.y += (cam.ty - cam.y) * lerp;
+      cam.zoom += (cam.tz - cam.zoom) * lerp;
+
+      const mainTheme = getDistrictTheme(G.district);
+      const activeNeighbor = global.JKMultiplayer && typeof global.JKMultiplayer.getActiveNeighbor === 'function'
+        ? global.JKMultiplayer.getActiveNeighbor()
+        : null;
+      const nbrTheme = getDistrictTheme(activeNeighbor ? activeNeighbor.district : 'kampus');
+      const night = isNightHour(G.hour);
+      const weather = G.weather || 'cerah';
+
+      ctx.save();
+      ctx.scale(dpr, dpr);
+
+      // 1. Sky & District horizon backdrop
+      drawSkyAndBackdrop(mainTheme, G.hour, weather);
+
+      // 2. Enter isometric world camera transform
+      ctx.save();
+      ctx.translate(cam.x, cam.y);
+      ctx.scale(cam.zoom, cam.zoom);
+
+      // 3. Islands, roads, sidewalks, canal water, bridge & streetlamps
+      drawIslandsAndCanal(mainTheme, nbrTheme, night);
+
+      // 4. Edit mode grid overlay under buildings/ghost
+      if (editMode) {
+        drawEditOverlay(G);
+      }
+
+      // 5. Collect all depth-sorted entities (Buildings + Neighbor Buildings + NPC Agents)
+      buildingHitboxes = [];
+      neighborBannerBox = null;
+      const renderQueue = [];
+
+      // Main Island buildings
+      const buildings = Array.isArray(G.buildings) ? G.buildings : [];
+      for (let i = 0; i < buildings.length; i++) {
+        const b = buildings[i];
+        const def = (global.JKData && global.JKData.PLACEABLES && global.JKData.PLACEABLES[b.type]) || { w: 1, h: 1 };
+        renderQueue.push({
+          kind: 'building',
+          depth: b.x + b.y + (def.w - 1) * 0.5 + (def.h - 1) * 0.5,
+          data: b
+        });
+      }
+
+      // Active Neighbor Island buildings (matching npc_ai.js footprints: kos at 18..19, 4..5 and shop at 18, 8)
+      if (activeNeighbor) {
+        const isl = activeNeighbor.island || { floors: 2, businesses: ['warkop'] };
+        renderQueue.push({
+          kind: 'neighbor_kos',
+          depth: 18 + 4 + 1.0,
+          data: {
+            neighbor: activeNeighbor,
+            theme: nbrTheme,
+            floors: isl.floors || 2,
+            facade: isl.facade || nbrTheme.kosWall,
+            roof: isl.roof || nbrTheme.kosRoof
+          }
+        });
+        const bizRaw = (isl.businesses && isl.businesses[0]) || 'warkop';
+        const bizType = (global.JKData && global.JKData.PLACEABLES && global.JKData.PLACEABLES[bizRaw]) ? bizRaw : 'warkop';
+        renderQueue.push({
+          kind: 'neighbor_biz',
+          depth: 18 + 8,
+          data: { type: bizType, x: 18, y: 8 }
+        });
+      }
+
+      // NPC Agents from window.JKNpcAI.agents
+      const agents = (global.JKNpcAI && Array.isArray(global.JKNpcAI.agents)) ? global.JKNpcAI.agents : [];
+      for (let i = 0; i < agents.length; i++) {
+        const a = agents[i];
+        renderQueue.push({
+          kind: 'npc',
+          depth: a.x + a.y + 0.15,
+          data: a
+        });
+      }
+
+      // Painter's algorithm sort (back to front by x + y)
+      renderQueue.sort((a, b) => a.depth - b.depth);
+
+      const custom = G.custom || {};
+      const kosWallCustom = custom.wallColor || custom.facade || custom.wall || mainTheme.kosWall;
+      const kosRoofCustom = custom.roofColor || custom.roof || mainTheme.kosRoof;
+      const kosAccentCustom = custom.accentColor || custom.accent || mainTheme.kosAccent;
+      const kosLabel = custom.name || G.kosName || 'Kos Utama';
+
+      for (let i = 0; i < renderQueue.length; i++) {
+        const item = renderQueue[i];
+        if (item.kind === 'building') {
+          const b = item.data;
+          if (b.type === 'kos_utama') {
+            drawKosBuilding({
+              gx: b.x,
+              gy: b.y,
+              floors: G.floors || 1,
+              theme: mainTheme,
+              wallColor: kosWallCustom,
+              roofColor: kosRoofCustom,
+              accentColor: kosAccentCustom,
+              night,
+              label: kosLabel,
+              onlineDot: false,
+              isNeighbor: false,
+              buildingRef: b
+            });
+          } else {
+            drawSupportBuilding(b, night);
+          }
+        } else if (item.kind === 'neighbor_kos') {
+          const nd = item.data;
+          drawKosBuilding({
+            gx: 18,
+            gy: 4,
+            floors: nd.floors,
+            theme: nd.theme,
+            wallColor: nd.facade,
+            roofColor: nd.roof,
+            accentColor: nd.theme.kosAccent,
+            night,
+            label: nd.neighbor.kos_name || `Kos ${nd.neighbor.display_name}`,
+            onlineDot: Boolean(nd.neighbor.online),
+            isNeighbor: true,
+            buildingRef: null
+          });
+        } else if (item.kind === 'neighbor_biz') {
+          drawSupportBuilding(item.data, night);
+        } else if (item.kind === 'npc') {
+          drawNpcAgent(item.data);
+        }
+      }
+
+      // 6. Draw NPC speech bubbles on top layer so roofs never clip them
+      for (let i = 0; i < agents.length; i++) {
+        if (agents[i].bubble) {
+          drawNpcBubble(agents[i]);
+        }
+      }
+
+      ctx.restore(); // exit world camera transform
+
+      // 7. Screen-space weather & time-of-day lighting effects
+      updateAndDrawWeather(weather, G.hour, safeDt);
+
+      ctx.restore(); // exit DPR scale
+    }
+  };
+
+  global.JKRenderer = JKRenderer;
+})(window);
