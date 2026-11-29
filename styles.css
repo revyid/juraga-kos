@@ -280,3 +280,18 @@ html, body {
 .anim-res-bob { animation: roomBob 1.4s ease-in-out infinite; }
 .anim-zzz { animation: zzzFloat 2.2s ease-in-out infinite; }
 .anim-spin { transform-box: fill-box; transform-origin: center; animation: spinDrum 2.4s linear infinite; }
+
+/* Spontaneous Skippable Story / Help Popup */
+#story-popup {
+  position: fixed; left: 50%; transform: translateX(-50%); bottom: 84px; z-index: 140;
+  width: min(400px, calc(100vw - 24px));
+  background: #ffffff; border: 2px solid #eab308; border-radius: 16px; padding: 12px 14px;
+  box-shadow: 0 8px 28px rgba(15, 23, 42, 0.24); display: none;
+}
+#story-popup.show { display: block; }
+.sp-row { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 10px; }
+.sp-copy { flex: 1; min-width: 0; }
+.sp-tag { display: inline-block; font-size: 0.64rem; font-weight: 800; color: #a16207; background: #fef3c7; padding: 2px 7px; border-radius: 999px; margin-bottom: 3px; }
+.sp-title { font-size: 0.9rem; font-weight: 700; color: #1e293b; line-height: 1.25; }
+.sp-desc { font-size: 0.78rem; color: #475569; margin: 3px 0 0; line-height: 1.4; }
+.sp-actions { display: flex; justify-content: flex-end; gap: 8px; }

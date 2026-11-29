@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2.3.0">
+  <link rel="stylesheet" href="styles.css?v=2.4.0">
   <script>
     window.JK_CONFIG = { supabaseUrl: "", supabaseAnonKey: "", apiBase: "/api" };
   </script>
@@ -20,7 +20,7 @@
     <div class="auth-card">
       <div class="auth-brand">
         <h1>Juragan Kos</h1>
-        <span class="auth-version">Rilis v2.3</span>
+        <span class="auth-version">Rilis v2.4</span>
       </div>
 
       <form id="auth-step-login" novalidate>
@@ -87,7 +87,7 @@
       <div class="pill-sep"></div>
       <div class="pill-stat">
         <span class="lbl">Kas</span>
-        <span class="val cash tabular" id="hud-cash">Rp 3,4 jt</span>
+        <span class="val cash tabular" id="hud-cash">Rp 3,4 jt</span><span class="lbl" id="hud-daily-rate" style="color:#15803d">+Rp 0/hr</span>
       </div>
       <div class="pill-sep"></div>
       <div class="pill-stat">
@@ -161,10 +161,10 @@
       <span>Pelamar</span>
       <span class="nav-badge" id="badge-app">4</span>
     </button>
-    <button type="button" class="nav-btn primary-dock" data-panel="event">
-      <svg viewBox="0 0 24 24"><path d="M13 2L3 14h9l-1 8 10-12h-9z"/></svg>
-      <span>Kejadian</span>
-      <span class="nav-badge" id="badge-event" style="display:none">1</span>
+    <button type="button" class="nav-btn primary-dock" data-panel="missions">
+      <svg viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <span>Misi</span>
+      <span class="nav-badge" id="badge-quest" style="display:none">!</span>
     </button>
     <button type="button" class="nav-btn" data-panel="kavling">
       <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
@@ -203,16 +203,32 @@
     </div>
   </div>
 
+  <!-- Spontaneous Story / Help Dialog Popup (Skippable!) -->
+  <div id="story-popup" aria-live="polite">
+    <div class="sp-row">
+      <div id="sp-avatar"></div>
+      <div class="sp-copy">
+        <div class="sp-tag" id="sp-tag">CERITA DADAKAN</div>
+        <div class="sp-title" id="sp-title">Kucing Oren Menghilang!</div>
+        <p class="sp-desc" id="sp-desc">Juragan, bisa bantu sebentar?</p>
+      </div>
+    </div>
+    <div class="sp-actions">
+      <button type="button" class="btn btn-soft btn-sm" id="btn-sp-skip">Lewati</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-sp-help">Bantu Sekarang</button>
+    </div>
+  </div>
+
   <div id="toast-wrap" aria-live="polite"></div>
 
-  <script src="js/audio.js?v=2.3.0"></script>
-  <script src="js/avatar.js?v=2.3.0"></script>
-  <script src="js/data.js?v=2.3.0"></script>
-  <script src="js/auth.js?v=2.3.0"></script>
-  <script src="js/multiplayer.js?v=2.3.0"></script>
-  <script src="js/npc_ai.js?v=2.3.0"></script>
-  <script src="js/minigames.js?v=2.3.0"></script>
-  <script src="js/city_renderer.js?v=2.3.0"></script>
-  <script src="js/game.js?v=2.3.0"></script>
+  <script src="js/audio.js?v=2.4.0"></script>
+  <script src="js/avatar.js?v=2.4.0"></script>
+  <script src="js/data.js?v=2.4.0"></script>
+  <script src="js/auth.js?v=2.4.0"></script>
+  <script src="js/multiplayer.js?v=2.4.0"></script>
+  <script src="js/npc_ai.js?v=2.4.0"></script>
+  <script src="js/minigames.js?v=2.4.0"></script>
+  <script src="js/city_renderer.js?v=2.4.0"></script>
+  <script src="js/game.js?v=2.4.0"></script>
 </body>
 </html>

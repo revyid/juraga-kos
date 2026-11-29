@@ -134,6 +134,20 @@
     </svg>`;
   }
 
+
+  const DIVERSE_QUESTS = [
+    { id: 'q_clean', title: 'Kamar Kinclong', desc: 'Bersihkan minimal 1 kamar hingga 100% di menu Kos.', reward: 220000, rep: 10, check: (G) => (G.rooms || []).some(r => r.cleanliness >= 100) },
+    { id: 'q_up_item', title: 'Perabotan Baru', desc: 'Pasang minimal 1 perabotan (Springbed/AC/KM Dalam/Meja) di kamar mana saja.', reward: 350000, rep: 14, check: (G) => (G.rooms || []).some(r => Object.values(r.upgrades || {}).some(Boolean)) },
+    { id: 'q_accept', title: 'Sambut Penghuni Baru', desc: 'Miliki minimal 3 penghuni aktif di gedung kosmu.', reward: 300000, rep: 12, check: (G) => (G.residents || []).length >= 3 },
+    { id: 'q_kavling', title: 'Ekspansi Lingkungan', desc: 'Beli & bangun minimal 1 kavling usaha/fasilitas (Taman, Warkop, Laundry, dll).', reward: 450000, rep: 18, check: (G) => (G.buildings || []).length >= 3 },
+    { id: 'q_story_help', title: 'Juragan Gercep', desc: 'Bantu selesaikan 1 cerita dadakan warga (tidak di-skip).', reward: 280000, rep: 15, check: (G) => (G.stats?.minigamesWon || 0) >= 1 },
+    { id: 'q_mood85', title: 'Kos Idaman', desc: 'Jaga rata-rata Mood penghuni minimal 82%.', reward: 320000, rep: 16, check: (G) => (G.residents || []).length > 0 && (G.residents.reduce((s, r) => s + r.mood, 0) / G.residents.length) >= 82 },
+    { id: 'q_tier_up', title: 'Naik Kelas Kamar', desc: 'Upgrade kelas minimal 1 kamar ke Nyaman atau Eksklusif VIP.', reward: 500000, rep: 20, check: (G) => (G.rooms || []).some(r => r.tier !== 'standar') },
+    { id: 'q_floor2', title: 'Gedung Bertingkat', desc: 'Buka Lantai 2 gedung kos (+4 kamar baru).', reward: 850000, rep: 30, check: (G) => (G.floors || 1) >= 2 },
+    { id: 'q_biz2', title: 'Pusat Jajan Warga', desc: 'Miliki minimal 2 kavling usaha/fasilitas aktif di sekitar kos.', reward: 600000, rep: 22, check: (G) => (G.buildings || []).length >= 4 },
+    { id: 'q_wealth', title: 'Tabungan Juragan', desc: 'Kumpulkan kas minimal Rp 5.000.000 dari setoran harian & usaha.', reward: 400000, rep: 18, check: (G) => (G.cash || 0) >= 5000000 }
+  ];
+
   function defaultGameState(profile) {
     const dist = profile.district || 'kampus';
     const dCfg = global.JKData.DISTRICTS[dist] || global.JKData.DISTRICTS.kampus;
@@ -163,6 +177,8 @@
       custom: { wall: dCfg.kosWall, roof: dCfg.kosRoof },
       storyAct: 1,
       storyClaimed: [],
+      claimedQuests: [],
+      seenEventIds: [],
       tutorialDone: false,
       tutorialStep: 0,
       usedNames: Array.from(usedNames),
@@ -230,6 +246,8 @@
         s.usedNames = [...(s.residents || []).map(r => r.name), ...(s.applicants || []).map(a => a.name)];
       }
       if (!s.stats) s.stats = { neighborHelps: 0, minigamesWon: 0, monthsPassed: 0 };
+      if (!Array.isArray(s.claimedQuests)) s.claimedQuests = [];
+      if (!Array.isArray(s.seenEventIds)) s.seenEventIds = [];
       s.schemaVersion = 5;
     },
 
@@ -581,8 +599,29 @@
       });
       onClick('kabar-banner', () => {
         global.JKAudio.init(); global.JKAudio.sfx('click');
-        if (this.G?.pendingEvent) this.openPanel('event');
-        else this.openStoryModal();
+        if (this.G?.pendingEvent) this.showSpontaneousStory(this.G.pendingEvent);
+        else this.openPanel('missions');
+      });
+      onClick('btn-sp-skip', () => {
+        global.JKAudio.init(); global.JKAudio.sfx('click');
+        const pop = $('story-popup'); if (pop) pop.classList.remove('show');
+        if (this.G) { this.G.pendingEvent = null; this.G.eventCooldown = 26; this.updateHud(); }
+        toast('Cerita dadakan dilewati.');
+      });
+      onClick('btn-sp-help', () => {
+        global.JKAudio.init(); global.JKAudio.sfx('click');
+        const pop = $('story-popup'); if (pop) pop.classList.remove('show');
+        const ev = this.G?.pendingEvent;
+        if (!ev) return;
+        this.G.pendingEvent = null;
+        this.G.eventCooldown = 34;
+        global.JKMinigames.open(ev, (res) => {
+          this.G.cash += (res.cashDelta || 0); this.G.rep += (res.repDelta || 0);
+          this.G.stats.minigamesWon = (this.G.stats.minigamesWon || 0) + 1;
+          global.JKAudio.sfx('success');
+          toast(`Grade ${res.grade}: ${res.summary || 'Warga sangat terbantu!'}`, 'ok');
+          this.updateHud(); this.saveGame(false);
+        });
       });
 
       onClick('btn-hud-profile', () => this.openPanel('settings'));
@@ -632,10 +671,11 @@
         if (!this.G.pendingEvent) {
           this.G.eventCooldown -= simDt;
           if (this.G.eventCooldown <= 0 && this.G.residents.length >= 1) {
-            this.G.pendingEvent = global.JKMinigames.pickEvent(this.G);
-            this.G.eventCooldown = 28 + Math.random() * 16;
+            const ev = this.pickNonRepeatingEvent();
+            this.G.pendingEvent = ev;
+            this.G.eventCooldown = 38 + Math.random() * 18;
             global.JKAudio.sfx('bell');
-            toast(`Kejadian baru: ${this.G.pendingEvent.title}. Buka tab Kejadian.`);
+            this.showSpontaneousStory(ev);
             this.updateHud();
           }
         }
@@ -666,7 +706,7 @@
         this.G.applicants.push(ap);
       }
 
-      if (this.G.day % 7 === 0) this.settleBillingCycle();
+      this.settleDailyIncome();
       this.recalcMetrics();
       this.updateHud();
       this.saveGame(true);
@@ -697,13 +737,46 @@
       return { rentIn, bizIn, plnOut, pdamOut, wifiOut, rtOut, maintOut, net };
     },
 
-    settleBillingCycle() {
+    settleDailyIncome() {
       const b = this.calcMonthlyBreakdown();
-      this.G.cash += b.net;
-      this.G.lastLedger = { day: this.G.day, ...b };
+      // Daily income = 1/4 of weekly cycle (so players see meaningful daily cashflow every in-game day!)
+      const dailyNet = Math.round(b.net / 4);
+      this.G.cash += dailyNet;
+      this.G.lastLedger = { day: this.G.day, ...b, dailyNet };
       this.G.stats.monthsPassed = (this.G.stats.monthsPassed || 0) + 1;
-      global.JKAudio.sfx(b.net >= 0 ? 'coin' : 'warn');
-      toast(`Tutup buku Hari ${this.G.day}: bersih ${fmtRp(b.net)}`, b.net >= 0 ? 'ok' : 'err');
+      if (dailyNet !== 0) {
+        global.JKAudio.sfx(dailyNet > 0 ? 'coin' : 'warn');
+        toast(`Setoran Harian (Hari ${this.G.day}): ${dailyNet >= 0 ? '+' : ''}${fmtRp(dailyNet)}`, dailyNet >= 0 ? 'ok' : 'err');
+      }
+    },
+
+    pickNonRepeatingEvent() {
+      const all = (global.JKMinigames && Array.isArray(global.JKMinigames.EVENTS)) ? global.JKMinigames.EVENTS : [];
+      if (all.length === 0) return global.JKMinigames.pickEvent(this.G);
+      if (!Array.isArray(this.G.seenEventIds)) this.G.seenEventIds = [];
+      let unseen = all.filter(e => !this.G.seenEventIds.includes(e.id));
+      if (unseen.length === 0) {
+        this.G.seenEventIds = [];
+        unseen = all;
+      }
+      const pick = unseen[Math.floor(Math.random() * unseen.length)];
+      this.G.seenEventIds.push(pick.id);
+      return pick;
+    },
+
+    showSpontaneousStory(ev) {
+      const pop = $('story-popup');
+      if (!pop || !ev) return;
+      const npcs = Object.values(global.JKData.STORY_NPCS);
+      const speaker = (this.G.residents && this.G.residents.length > 0 && Math.random() < 0.55)
+        ? this.G.residents[Math.floor(Math.random() * this.G.residents.length)]
+        : npcs[Math.floor(Math.random() * npcs.length)];
+      const avEl = $('sp-avatar');
+      if (avEl) avEl.innerHTML = global.JKAvatar.renderAvatarSVG(speaker.avatar, 'kaget', 48);
+      if ($('sp-tag')) $('sp-tag').textContent = `CERITA DADAKAN · ${speaker.name}`;
+      if ($('sp-title')) $('sp-title').textContent = ev.title;
+      if ($('sp-desc')) $('sp-desc').textContent = ev.desc || 'Juragan, warga sekitar butuh bantuanmu sebentar! (Bisa dilewati jika sibuk).';
+      pop.classList.add('show');
     },
 
     recalcMetrics() {
@@ -750,6 +823,17 @@
       setTxt('hud-kos-name', this.G.kosName);
       setTxt('hud-district-name', `${d.name} (Lt.${this.G.floors})`);
       setTxt('hud-cash', fmtRp(this.G.cash));
+      const dailyEst = Math.round(this.calcMonthlyBreakdown().net / 4);
+      const drEl = $('hud-daily-rate');
+      if (drEl) {
+        drEl.textContent = `${dailyEst >= 0 ? '+' : ''}${fmtRp(dailyEst)}/hr`;
+        drEl.style.color = dailyEst >= 0 ? '#15803d' : '#dc2626';
+      }
+      const qBadge = $('badge-quest');
+      if (qBadge) {
+        const anyReady = DIVERSE_QUESTS.some(q => !(this.G.claimedQuests || []).includes(q.id) && q.check(this.G));
+        qBadge.style.display = anyReady ? 'inline-flex' : 'none';
+      }
       setTxt('hud-occ', `${this.G.residents.length} / ${this.G.rooms.length}`);
       setTxt('hud-rep-mood', `${this.G.rep} / ${avgMood}%`);
       const wMap = { cerah: 'Cerah', mendung: 'Mendung', hujan: 'Hujan', badai: 'Badai' };
@@ -1082,6 +1166,52 @@
     },
 
     openPanel(panel) {
+      if (panel === 'missions') {
+        const act = global.JKData.STORY_ACTS.find(a => a.act === this.G.storyAct);
+        const claimed = this.G.claimedQuests || [];
+        const activeQuests = DIVERSE_QUESTS.filter(q => !claimed.includes(q.id)).slice(0, 4);
+        const html = `
+          <h3 style="margin:0 0 8px;font-size:0.9rem">Cerita Utama</h3>
+          ${act ? `
+            <div class="list-card" style="background:#fef3c7;border-color:#eab308">
+              <div>
+                <strong>${act.title}</strong>
+                <small>${act.goalText} · Hadiah ${fmtRp(act.rewardCash)}</small>
+              </div>
+              <button type="button" class="btn btn-amber btn-sm" id="btn-open-act-dlg">${act.check(this.G) ? 'Klaim!' : 'Dialog'}</button>
+            </div>
+          ` : '<p style="font-size:0.82rem;color:#15803d;font-weight:600">Semua 4 Babak Cerita Utama sudah selesai!</p>'}
+          <h3 style="margin:14px 0 8px;font-size:0.9rem">Misi Juragan Beragam (${claimed.length}/${DIVERSE_QUESTS.length} selesai)</h3>
+          ${activeQuests.length === 0 ? '<p style="font-size:0.84rem;color:#15803d">Semua misi sudah selesai! Keren banget, Juragan!</p>' : activeQuests.map(q => {
+            const ready = q.check(this.G);
+            return `<div class="list-card">
+              <div>
+                <strong>${q.title}</strong>
+                <small>${q.desc} · Hadiah ${fmtRp(q.reward)} + ${q.rep} Rep</small>
+              </div>
+              ${ready
+                ? `<button type="button" class="btn btn-teal btn-sm btn-claim-q" data-qid="${q.id}">Klaim</button>`
+                : '<span class="room-status empty">Proses</span>'}
+            </div>`;
+          }).join('')}
+        `;
+        this.openModal('Misi & Cerita Juragan', html);
+        const actBtn = $('btn-open-act-dlg');
+        if (actBtn) actBtn.addEventListener('click', () => this.openStoryModal());
+        document.querySelectorAll('.btn-claim-q').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const q = DIVERSE_QUESTS.find(x => x.id === btn.dataset.qid);
+            if (!q || (this.G.claimedQuests || []).includes(q.id)) return;
+            this.G.claimedQuests.push(q.id);
+            this.G.cash += q.reward;
+            this.G.rep += q.rep;
+            global.JKAudio.sfx('success');
+            toast(`Misi "${q.title}" selesai (+${fmtRp(q.reward)})!`, 'ok');
+            this.updateHud(); this.saveGame(true); this.openPanel('missions');
+          });
+        });
+        return;
+      }
       if (panel === 'applicants') {
         const emptyRoom = this.G.rooms.find(r => !r.residentId);
         const html = `
