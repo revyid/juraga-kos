@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Juragan Kos — Simulator Kos-kosan &amp; Kota 2.5D Isometrik</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="game-wrap">
+  <canvas id="game-canvas"></canvas>
+
+  <div id="hud-layer">
+    <!-- ROW 1: TOP STATUS -->
+    <div class="hud-top">
+      <div class="hud-group">
+        <span class="brand-title" style="font-weight:800;padding-right:2px;">Juragan Kos</span>
+        <span class="tier-pill" id="hud-tier">Tk.1 Rumah Petak</span>
+        <span class="stat-chip money num" id="hud-money">Rp 3.000.000</span>
+        <span class="stat-chip rep num" id="hud-rep">Rep 15</span>
+        <span class="stat-chip dtk num" id="hud-dtk" title="Daya Tarik Kawasan">DTK 16</span>
+        <span class="stat-chip style" id="hud-style">Santai</span>
+      </div>
+      <div class="hud-group">
+        <span class="stat-chip time num" id="hud-time">Hari 1 · Pagi 07:30</span>
+        <span class="stat-chip" id="hud-weather" style="background:var(--bg-muted);color:var(--ink);">Cerah</span>
+        <div style="display:flex;gap:3px;">
+          <button class="speed-btn" data-speed="0" title="Jeda">||</button>
+          <button class="speed-btn active" data-speed="1" title="Normal">1x</button>
+          <button class="speed-btn" data-speed="2" title="Cepat">2x</button>
+          <button class="speed-btn" data-speed="4" title="Sangat cepat">4x</button>
+        </div>
+        <button class="speed-btn" id="btn-next-phase" title="Lanjut fase">Lanjut &gt;&gt;</button>
+        <span class="save-dot" id="hud-save"><span class="dot"></span><span id="hud-save-txt">Tersimpan</span></span>
+      </div>
+    </div>
+
+    <!-- ROW 2: MIDDLE PLAY AREA -->
+    <div class="hud-mid">
+      <div class="hud-left">
+        <div class="tutorial-card" id="tutorial-box" style="display:none;">
+          <div class="tut-head">
+            <span id="tut-step-title">Panduan (1/4)</span>
+            <button class="tut-skip" id="btn-tut-skip">Lewati</button>
+          </div>
+          <div id="tut-step-body"></div>
+        </div>
+        <div class="side-rail">
+          <button class="rail-btn" id="rail-missions" title="Misi harian &amp; tingkat">
+            <span id="ico-mis"></span><span class="lbl">Misi &amp; tier</span>
+            <span class="rail-badge" id="badge-mis" style="display:none;">0</span>
+          </button>
+          <button class="rail-btn" id="rail-decor" title="Toko dekorasi kamar">
+            <span id="ico-dec"></span><span class="lbl">Hias kos</span>
+          </button>
+          <button class="rail-btn" id="rail-promo" title="Aktifkan promo 2x">
+            <span id="ico-pro"></span><span class="lbl" id="lbl-promo">Promo 2x</span>
+          </button>
+          <button class="rail-btn" id="rail-finance" title="Pinjaman &amp; investasi">
+            <span id="ico-fin"></span><span class="lbl">Bank &amp; saham</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="hud-right">
+        <div class="cam-stack">
+          <button class="floor-pill active" id="btn-fl-all" title="Semua lantai">All</button>
+          <button class="floor-pill" id="btn-fl-1" title="Lantai 1">Lt.1</button>
+          <button class="floor-pill locked" id="btn-fl-2" title="Lantai 2">Lt.2</button>
+          <button class="floor-pill locked" id="btn-fl-3" title="Lantai 3">Lt.3</button>
+        </div>
+        <div class="cam-stack">
+          <button class="floor-pill" id="btn-zoom-in" title="Perbesar">+</button>
+          <button class="floor-pill" id="btn-zoom-reset" title="Reset kamera">1:1</button>
+          <button class="floor-pill" id="btn-zoom-out" title="Perkecil">-</button>
+        </div>
+        <div class="cam-stack">
+          <button class="floor-pill" id="btn-mute" title="Suara"></button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ROW 3: BOTTOM 5-BUTTON NAV -->
+    <div class="hud-bottom-wrap">
+      <div class="hud-bottom">
+        <button class="nav-btn" id="nav-kos" title="Shortcut 1"><span id="ico-kos"></span><span class="nav-lbl">Kos</span></button>
+        <button class="nav-btn" id="nav-applicants" title="Shortcut 2"><span id="ico-app"></span><span class="nav-lbl">Pelamar</span><span class="nav-badge" id="badge-app" style="display:none;">0</span></button>
+        <button class="nav-btn" id="nav-rank" title="Shortcut 3"><span id="ico-rnk"></span><span class="nav-lbl">Peringkat</span></button>
+        <button class="nav-btn" id="nav-business" title="Shortcut 4"><span id="ico-biz"></span><span class="nav-lbl">Bisnis</span><span class="nav-badge" id="badge-biz" style="display:none;">!</span></button>
+        <button class="nav-btn" id="nav-menu" title="Shortcut 5"><span id="ico-set"></span><span class="nav-lbl">Data</span></button>
+      </div>
+    </div>
+  </div>
+
+  <div id="hover-tip"></div>
+  <div id="toast-wrap"></div>
+
+  <div class="modal-backdrop" id="modal-bg">
+    <div class="modal-card" role="dialog" aria-modal="true">
+      <div class="modal-head">
+        <h2 id="modal-title">Judul</h2>
+        <button class="btn btn-sm" id="modal-close" aria-label="Tutup">Tutup</button>
+      </div>
+      <div class="modal-body" id="modal-body"></div>
+      <div class="modal-foot hidden" id="modal-foot"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/audio.js"></script>
+<script src="js/data.js"></script>
+<script src="js/minigames.js"></script>
+<script src="js/city_renderer.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>
