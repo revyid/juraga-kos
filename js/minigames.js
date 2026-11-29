@@ -107,6 +107,8 @@
   // 16 Contextual Events across all 6 Mini-Game Engines
   // ---------------------------------------------------------------------------
   const EVENTS = [
+    { id: 'ev_ojek_kampus', type: 'ojek', title: 'Ngojek Antar Penghuni ke Kampus!', subtitle: 'Hindari angkot & lubang jalan, kumpulkan koin bonus!', desc: 'Aldi telat kuliah! Antar pakai motor ojol melewati jalanan kota yang padat.', duration: 22 },
+    { id: 'ev_ojek_paket', type: 'ojek', title: 'Ojek Express Antar Paket Kilat!', subtitle: 'Belok kiri-kanan hindari macet & raih koin tip!', desc: 'Ada paket mendadak untuk penghuni yang harus diantar melintasi kota.', duration: 22 },
     // --- 1. INSPEKSI ---
     {
       id: 'ev_kucing_oren',
@@ -1558,222 +1560,336 @@
   // ---------------------------------------------------------------------------
   // ENGINE 3: MEDIASI & NEGOSIASI WARGA
   // ---------------------------------------------------------------------------
+  // === ARCADE ENGINE: TENANGKAN WARGA (LIVE TIMING SWEET-SPOT BAR, BUKAN KUIS ABC!) ===
   function mountMediasi(container, ev, session, finish) {
-    const npc = getNpcInfo(ev.npcId);
-    const rounds = ev.rounds || [];
-    let roundIdx = 0;
-    let calm = 55;
-    let solve = 20;
-    let locked = false;
+    let hits = 0;
+    const goal = 4;
+    let pos = 0.1;
+    let dir = 1;
+    let speed = 1.15;
+    let zoneStart = 0.36;
+    let zoneW = 0.24;
+    let done = false;
+    let flash = 0;
 
     container.innerHTML = `
-      <div class="jk-med-npc" id="jk-med-npc"></div>
-      <div class="jk-med-meters">
-        <div class="jk-med-meter-box">
-          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700">
-            <span>Ketenangan Emosi</span>
-            <span id="jk-med-calm-val">55%</span>
-          </div>
-          <div class="jk-med-bar"><div id="jk-med-calm-bar" style="width:55%;background:#0284C7"></div></div>
-        </div>
-        <div class="jk-med-meter-box">
-          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700">
-            <span>Kesepakatan Solusi</span>
-            <span id="jk-med-solve-val">20%</span>
-          </div>
-          <div class="jk-med-bar"><div id="jk-med-solve-bar" style="width:20%;background:#10B981"></div></div>
-        </div>
+      <p class="jk-mg-sub">${escapeHtml(ev.subtitle || 'Tekan tombol TENANGKAN tepat saat jarum berada di zona hijau!')}</p>
+      <canvas id="jk-med-cv" width="520" height="200" style="width:100%;height:auto;border-radius:12px;border:2px solid #cbd5e1;display:block;cursor:pointer"></canvas>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:10px;gap:10px">
+        <span id="jk-med-stat" style="font-size:0.84rem;font-weight:700;color:#0f766e">Berhasil: 0 / ${goal}</span>
+        <button type="button" id="jk-med-btn" style="flex:1;max-width:240px;padding:11px 16px;border:none;border-radius:12px;background:#ea580c;color:#fff;font-weight:800;font-size:0.95rem;cursor:pointer;box-shadow:0 3px 0 #9a3412">TENANGKAN! (Spasi / Tap)</button>
       </div>
-      <div id="jk-med-feedback" style="min-height:20px;margin-bottom:8px;font-size:12.5px;font-weight:700;color:#0F766E"></div>
-      <div class="jk-med-options" id="jk-med-opts"></div>
     `;
 
-    const npcEl = container.querySelector('#jk-med-npc');
-    const calmValEl = container.querySelector('#jk-med-calm-val');
-    const calmBarEl = container.querySelector('#jk-med-calm-bar');
-    const solveValEl = container.querySelector('#jk-med-solve-val');
-    const solveBarEl = container.querySelector('#jk-med-solve-bar');
-    const fbEl = container.querySelector('#jk-med-feedback');
-    const optsEl = container.querySelector('#jk-med-opts');
+    const cv = container.querySelector('#jk-med-cv');
+    const c = cv.getContext('2d');
+    const statEl = container.querySelector('#jk-med-stat');
+    const btn = container.querySelector('#jk-med-btn');
 
-    function currentExpr() {
-      if (calm >= 75) return 'senang';
-      if (calm <= 35) return 'serius';
-      return 'netral';
+    function attempt() {
+      if (done) return;
+      if (pos >= zoneStart && pos <= zoneStart + zoneW) {
+        hits += 1;
+        flash = 1;
+        sfx('coin');
+        speed = Math.min(2.1, speed + 0.22);
+        zoneStart = 0.15 + Math.random() * 0.58;
+        zoneW = Math.max(0.16, zoneW - 0.02);
+        if (statEl) statEl.textContent = `Berhasil: ${hits} / ${goal}`;
+        if (hits >= goal) {
+          done = true;
+          sfx('success');
+          session.setTimeout(() => finish({ won: true, perfect: true, summary: 'Negosiasi berjalan mulus & warga langsung sepakat!' }), 350);
+        }
+      } else {
+        flash = -1;
+        sfx('warn');
+      }
     }
 
-    function renderRound(overrideSpeech) {
-      const r = rounds[roundIdx];
-      calmValEl.textContent = `${calm}%`;
-      calmBarEl.style.width = `${calm}%`;
-      calmBarEl.style.background = calm < 40 ? '#EF4444' : (calm >= 70 ? '#10B981' : '#0284C7');
-      solveValEl.textContent = `${solve}%`;
-      solveBarEl.style.width = `${solve}%`;
+    btn.addEventListener('click', attempt);
+    cv.addEventListener('pointerdown', attempt);
+    const onKey = (e) => { if (e.code === 'Space' || e.code === 'Enter') { e.preventDefault(); attempt(); } };
+    window.addEventListener('keydown', onKey);
+    session.onCleanup(() => window.removeEventListener('keydown', onKey));
 
-      npcEl.innerHTML = `
-        ${renderAvatar(npc.avatar, currentExpr(), 68)}
-        <div style="min-width:0;flex:1">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px">
-            <strong style="font-size:14px">${escapeHtml(npc.name)}</strong>
-            <span class="jk-mg-pill-stat">Ronde ${Math.min(roundIdx + 1, rounds.length)} / ${rounds.length}</span>
-          </div>
-          <div style="font-size:11.5px;color:#64748B;margin-bottom:4px">${escapeHtml(npc.role)}</div>
-          <div style="font-size:13px;color:#1E293B;line-height:1.4">"${escapeHtml(overrideSpeech || (r ? r.prompt : ''))}"</div>
-        </div>
-      `;
+    let last = performance.now();
+    function loop(now) {
+      if (done) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      pos += dir * speed * dt;
+      if (pos >= 1) { pos = 1; dir = -1; }
+      if (pos <= 0) { pos = 0; dir = 1; }
+      if (flash !== 0) flash *= 0.88;
 
-      if (!r || locked) {
-        optsEl.innerHTML = '';
+      c.clearRect(0, 0, 520, 200);
+      c.fillStyle = flash > 0.15 ? '#DCFCE7' : flash < -0.15 ? '#FEE2E2' : '#F8FAFC';
+      c.fillRect(0, 0, 520, 200);
+
+      // Visual calming tension faces
+      c.fillStyle = '#1E293B'; c.font = 'bold 14px sans-serif'; c.textAlign = 'center';
+      c.fillText(hits < 2 ? 'Suasana Tegang — Tahan Emosi di Zona Hijau!' : 'Hampir Sepakat — Satu Kali Lagi!', 260, 42);
+
+      // Bar track
+      const bx = 40, by = 92, bw = 440, bh = 38;
+      c.fillStyle = '#E2E8F0'; c.beginPath(); c.roundRect(bx, by, bw, bh, 19); c.fill();
+      // Sweet spot green zone
+      c.fillStyle = '#22C55E'; c.beginPath(); c.roundRect(bx + bw * zoneStart, by, bw * zoneW, bh, 12); c.fill();
+      // Moving needle
+      const nx = bx + bw * pos;
+      c.fillStyle = '#0F172A'; c.beginPath(); c.roundRect(nx - 6, by - 10, 12, bh + 20, 6); c.fill();
+      c.fillStyle = '#FACC15'; c.beginPath(); c.arc(nx, by + bh / 2, 4, 0, Math.PI * 2); c.fill();
+
+      // Progress pips
+      for (let i = 0; i < goal; i++) {
+        c.beginPath(); c.arc(200 + i * 40, 166, 9, 0, Math.PI * 2);
+        c.fillStyle = i < hits ? '#16A34A' : '#CBD5E1'; c.fill();
+      }
+      session.requestAnimationFrame(loop);
+    }
+    session.requestAnimationFrame(loop);
+  }
+
+  // === ARCADE ENGINE: CONVEYOR SERVE & CATCH (TAP PESANAN YANG LEWAT DI ZONA HIJAU!) ===
+  function mountAntrean(container, ev, session, finish) {
+    const itemsPool = (Array.isArray(ev.choices) && ev.choices.length > 0)
+      ? ev.choices.map(x => x.label)
+      : ['Kopi Susu', 'Mie Telur', 'Air Mineral', 'Token PLN'];
+    let targetItem = itemsPool[Math.floor(Math.random() * itemsPool.length)];
+    let served = 0;
+    const goal = 5;
+    let combo = 0;
+    let done = false;
+    const belt = [];
+    let spawnAcc = 0;
+
+    container.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <span style="font-size:0.86rem;font-weight:700;color:#1e293b">Pesanan Pelanggan: <strong id="jk-conv-target" style="color:#ea580c;background:#fff7ed;padding:3px 9px;border-radius:8px;border:1.5px solid #fb923c">${targetItem}</strong></span>
+        <span id="jk-conv-score" style="font-size:0.84rem;font-weight:800;color:#15803d">Tersaji: 0 / ${goal}</span>
+      </div>
+      <canvas id="jk-conv-cv" width="520" height="220" style="width:100%;height:auto;border-radius:12px;border:2px solid #cbd5e1;display:block;cursor:pointer"></canvas>
+      <div style="margin-top:6px;font-size:0.78rem;color:#64748b;text-align:center">Klik langsung kotak pesanan yang cocok saat melintas di meja konveyor!</div>
+    `;
+
+    const cv = container.querySelector('#jk-conv-cv');
+    const c = cv.getContext('2d');
+    const tgtEl = container.querySelector('#jk-conv-target');
+    const scEl = container.querySelector('#jk-conv-score');
+    const cols = ['#EA580C', '#0284C7', '#16A34A', '#9333EA'];
+
+    function spawnCard() {
+      const want = Math.random() < 0.48 ? targetItem : itemsPool[Math.floor(Math.random() * itemsPool.length)];
+      const ci = itemsPool.indexOf(want);
+      belt.push({ label: want, x: -110, y: 74 + (belt.length % 2) * 66, w: 112, h: 48, speed: 125 + served * 16, col: cols[Math.max(0, ci) % cols.length] });
+    }
+    spawnCard();
+
+    cv.addEventListener('pointerdown', (e) => {
+      if (done) return;
+      const rect = cv.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (cv.width / rect.width);
+      const my = (e.clientY - rect.top) * (cv.height / rect.height);
+      for (let i = belt.length - 1; i >= 0; i--) {
+        const it = belt[i];
+        if (mx >= it.x && mx <= it.x + it.w && my >= it.y && my <= it.y + it.h) {
+          if (it.label === targetItem) {
+            belt.splice(i, 1);
+            served += 1; combo += 1;
+            sfx('coin');
+            if (scEl) scEl.textContent = `Tersaji: ${served} / ${goal} (Combo x${combo})`;
+            targetItem = itemsPool[Math.floor(Math.random() * itemsPool.length)];
+            if (tgtEl) tgtEl.textContent = targetItem;
+            if (served >= goal) {
+              done = true; sfx('success');
+              session.setTimeout(() => finish({ won: true, perfect: combo >= 4, summary: `Mantap! ${served} pesanan tersaji kilat di konveyor!` }), 300);
+            }
+          } else {
+            combo = 0; sfx('warn');
+            belt.splice(i, 1);
+          }
+          break;
+        }
+      }
+    });
+
+    let last = performance.now();
+    function loop(now) {
+      if (done) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      spawnAcc += dt;
+      if (spawnAcc >= 0.85) { spawnAcc = 0; spawnCard(); }
+
+      c.clearRect(0, 0, 520, 220);
+      c.fillStyle = '#FFFBEB'; c.fillRect(0, 0, 520, 220);
+      // Conveyor belt tracks
+      c.fillStyle = '#334155'; c.fillRect(0, 66, 520, 64); c.fillRect(0, 134, 520, 64);
+      c.strokeStyle = '#64748B'; c.setLineDash([14, 10]); c.lineDashOffset = -(now * 0.08);
+      c.beginPath(); c.moveTo(0, 98); c.lineTo(520, 98); c.moveTo(0, 166); c.lineTo(520, 166); c.stroke();
+      c.setLineDash([]);
+
+      for (let i = belt.length - 1; i >= 0; i--) {
+        const it = belt[i];
+        it.x += it.speed * dt;
+        if (it.x > 540) { belt.splice(i, 1); continue; }
+        const isMatch = it.label === targetItem;
+        c.fillStyle = '#FFFFFF';
+        c.strokeStyle = isMatch ? '#FACC15' : it.col;
+        c.lineWidth = isMatch ? 3.5 : 2;
+        c.beginPath(); c.roundRect(it.x, it.y, it.w, it.h, 10); c.fill(); c.stroke();
+        c.fillStyle = it.col; c.fillRect(it.x + 6, it.y + 8, 8, it.h - 16);
+        c.fillStyle = '#0F172A'; c.font = 'bold 12px sans-serif'; c.textAlign = 'center';
+        c.fillText(it.label, it.x + it.w / 2 + 4, it.y + 29);
+      }
+      session.requestAnimationFrame(loop);
+    }
+    session.requestAnimationFrame(loop);
+  }
+
+  // === NEW 60 FPS ARCADE ENGINE: NGOJEK ANTAR PENGHUNI & PAKET (3-LANE DODGE & COINS!) ===
+  function mountOjek(container, ev, session, finish) {
+    let lane = 1; // 0 = kiri, 1 = tengah, 2 = kanan
+    let bikeX = 260;
+    let dist = 0;
+    const goalDist = 420;
+    let coins = 0;
+    let hits = 0;
+    let shake = 0;
+    let done = false;
+    const objs = [];
+    let spawnT = 0;
+    const laneXs = [155, 260, 365];
+
+    container.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <span style="font-size:0.84rem;font-weight:700;color:#15803d" id="jk-oj-dist">Jarak: 0 / ${goalDist}m</span>
+        <span style="font-size:0.84rem;font-weight:800;color:#b45309" id="jk-oj-coin">Koin: 0 · Tabrak: 0</span>
+      </div>
+      <canvas id="jk-oj-cv" width="520" height="270" style="width:100%;height:auto;border-radius:12px;border:2px solid #334155;display:block;touch-action:none"></canvas>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        <button type="button" id="jk-oj-left" style="padding:10px;border:none;border-radius:10px;background:#1e293b;color:#fff;font-weight:800;font-size:0.9rem;cursor:pointer">&larr; Belok Kiri (A)</button>
+        <button type="button" id="jk-oj-right" style="padding:10px;border:none;border-radius:10px;background:#1e293b;color:#fff;font-weight:800;font-size:0.9rem;cursor:pointer">Belok Kanan (D) &rarr;</button>
+      </div>
+    `;
+
+    const cv = container.querySelector('#jk-oj-cv');
+    const c = cv.getContext('2d');
+    const distEl = container.querySelector('#jk-oj-dist');
+    const coinEl = container.querySelector('#jk-oj-coin');
+
+    const moveL = () => { if (!done && lane > 0) { lane -= 1; sfx('click'); } };
+    const moveR = () => { if (!done && lane < 2) { lane += 1; sfx('click'); } };
+    container.querySelector('#jk-oj-left').addEventListener('click', moveL);
+    container.querySelector('#jk-oj-right').addEventListener('click', moveR);
+    cv.addEventListener('pointerdown', (e) => {
+      const rect = cv.getBoundingClientRect();
+      const rx = (e.clientX - rect.left) / rect.width;
+      if (rx < 0.5) moveL(); else moveR();
+    });
+    const onKey = (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveL();
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveR();
+    };
+    window.addEventListener('keydown', onKey);
+    session.onCleanup(() => window.removeEventListener('keydown', onKey));
+
+    let last = performance.now();
+    let roadOff = 0;
+    function loop(now) {
+      if (done) return;
+      const dt = Math.min(0.05, (now - last) / 1000);
+      last = now;
+      const spd = 210 + (dist / goalDist) * 85;
+      roadOff = (roadOff + spd * dt) % 40;
+      dist += dt * 26;
+      bikeX += (laneXs[lane] - bikeX) * Math.min(1, dt * 16);
+      if (shake > 0) shake = Math.max(0, shake - dt * 18);
+
+      spawnT += dt;
+      if (spawnT >= 0.62) {
+        spawnT = 0;
+        const l = Math.floor(Math.random() * 3);
+        const isCoin = Math.random() < 0.46;
+        objs.push({ lane: l, x: laneXs[l], y: -32, kind: isCoin ? 'coin' : (Math.random() < 0.5 ? 'car' : 'hole') });
+      }
+
+      if (distEl) distEl.textContent = `Jarak: ${Math.min(goalDist, Math.floor(dist))} / ${goalDist}m`;
+      if (dist >= goalDist) {
+        done = true; sfx('success');
+        const bonusCash = 120000 + coins * 25000;
+        session.setTimeout(() => finish({
+          won: true,
+          perfect: hits === 0,
+          cashDelta: bonusCash,
+          repDelta: hits === 0 ? 18 : 10,
+          summary: `Sampai tujuan! Dapat ${coins} koin bonus & ${hits === 0 ? 'mulus tanpa tabrak!' : hits + ' kali senggol.'}`
+        }), 320);
         return;
       }
 
-      optsEl.innerHTML = r.options.map((opt, idx) => `
-        <button type="button" class="jk-med-opt" data-idx="${idx}">
-          ${escapeHtml(opt.label)}
-        </button>
-      `).join('');
-    }
+      c.save();
+      if (shake > 0) c.translate((Math.random() - 0.5) * shake * 6, (Math.random() - 0.5) * shake * 4);
+      // Grass shoulders & 3-lane Indonesian asphalt road
+      c.fillStyle = '#86EFAC'; c.fillRect(0, 0, 520, 270);
+      c.fillStyle = '#334155'; c.fillRect(100, 0, 320, 270);
+      c.fillStyle = '#F8FAFC'; c.fillRect(102, 0, 5, 270); c.fillRect(413, 0, 5, 270);
+      // Scrolling lane dashes
+      c.fillStyle = '#FACC15';
+      for (let y = -40 + roadOff; y < 270; y += 40) {
+        c.fillRect(206, y, 4, 22);
+        c.fillRect(310, y, 4, 22);
+      }
+      // Side trees scrolling
+      for (let y = -40 + roadOff; y < 290; y += 64) {
+        c.fillStyle = '#15803D';
+        c.beginPath(); c.arc(52, y, 18, 0, Math.PI * 2); c.arc(468, y + 22, 18, 0, Math.PI * 2); c.fill();
+      }
 
-    function onOptClick(e) {
-      if (locked || session.isClosed()) return;
-      const btn = e.target.closest('.jk-med-opt');
-      if (!btn) return;
-      const r = rounds[roundIdx];
-      const opt = r && r.options[Number(btn.dataset.idx)];
-      if (!opt) return;
+      // Update & draw obstacles / coins
+      for (let i = objs.length - 1; i >= 0; i--) {
+        const o = objs[i];
+        o.y += spd * dt;
+        if (o.y > 295) { objs.splice(i, 1); continue; }
 
-      locked = true;
-      calm = clamp(calm + opt.calm, 0, 100);
-      solve = clamp(solve + opt.solve, 0, 100);
-      sfx(opt.calm >= 0 ? 'bell' : 'warn');
-
-      const cSign = opt.calm >= 0 ? `+${opt.calm}` : `${opt.calm}`;
-      const sSign = opt.solve >= 0 ? `+${opt.solve}` : `${opt.solve}`;
-      fbEl.style.color = opt.calm >= 0 ? '#0F766E' : '#B91C1C';
-      fbEl.textContent = `Dampak: Emosi ${cSign}%, Solusi ${sSign}%`;
-      renderRound(opt.reply);
-
-      session.setTimeout(() => {
-        roundIdx++;
-        if (roundIdx >= rounds.length) {
-          const won = solve >= 55;
-          const perfect = solve >= 80 && calm >= 65;
-          finish({
-            won,
-            perfect,
-            summary: `Mediasi dengan ${npc.name} selesai (Solusi ${solve}%, Emosi ${calm}%).`
-          });
+        if (o.kind === 'coin') {
+          c.fillStyle = '#FACC15'; c.strokeStyle = '#A16207'; c.lineWidth = 2;
+          c.beginPath(); c.arc(o.x, o.y, 12, 0, Math.PI * 2); c.fill(); c.stroke();
+          c.fillStyle = '#713F12'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText('Rp', o.x, o.y + 4);
+        } else if (o.kind === 'car') {
+          c.fillStyle = '#DC2626'; c.beginPath(); c.roundRect(o.x - 22, o.y - 24, 44, 48, 8); c.fill();
+          c.fillStyle = '#BAE6FD'; c.fillRect(o.x - 16, o.y - 12, 32, 14);
+          c.fillStyle = '#FEF08A'; c.fillRect(o.x - 18, o.y + 18, 8, 5); c.fillRect(o.x + 10, o.y + 18, 8, 5);
         } else {
-          locked = false;
-          fbEl.textContent = '';
-          renderRound();
+          c.fillStyle = '#0F172A'; c.beginPath(); c.ellipse(o.x, o.y, 20, 11, 0, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = '#F59E0B'; c.lineWidth = 2; c.stroke();
         }
-      }, 950);
-    }
 
-    optsEl.addEventListener('click', onOptClick);
-    session.onCleanup(() => optsEl.removeEventListener('click', onOptClick));
-    renderRound();
+        // Collision check with player Ojol at y=214
+        if (Math.abs(o.y - 214) < 26 && Math.abs(o.x - bikeX) < 26) {
+          objs.splice(i, 1);
+          if (o.kind === 'coin') {
+            coins += 1; sfx('coin');
+          } else {
+            hits += 1; shake = 1.6; sfx('warn');
+          }
+          if (coinEl) coinEl.textContent = `Koin: ${coins} · Tabrak: ${hits}`;
+        }
+      }
+
+      // Player Motor Ojol Hijau!
+      c.fillStyle = '#0F172A'; c.beginPath(); c.roundRect(bikeX - 11, 194, 22, 40, 7); c.fill();
+      c.fillStyle = '#16A34A'; c.beginPath(); c.roundRect(bikeX - 14, 204, 28, 20, 7); c.fill();
+      c.fillStyle = '#15803D'; c.beginPath(); c.arc(bikeX, 212, 9, 0, Math.PI * 2); c.fill();
+      c.fillStyle = '#FACC15'; c.fillRect(bikeX - 5, 192, 10, 4); // headlight
+      c.restore();
+
+      session.requestAnimationFrame(loop);
+    }
+    session.requestAnimationFrame(loop);
   }
 
-  // ---------------------------------------------------------------------------
-  // ENGINE 4: LAYANAN JAM SIBUK (ORDER QUEUE)
-  // ---------------------------------------------------------------------------
-  function mountAntrean(container, ev, session, finish) {
-    const orders = (ev.orders || []).slice(0, 5);
-    const choices = ev.choices || [];
-    let idx = 0;
-    let correct = 0;
-    let combo = 0;
-    const statuses = orders.map(() => 'pending');
-
-    container.innerHTML = `
-      <p class="jk-mg-sub">${escapeHtml(ev.subtitle)}</p>
-      <div class="jk-queue-dots" id="jk-q-dots"></div>
-      <div class="jk-queue-ticket" id="jk-q-ticket"></div>
-      <div class="jk-queue-grid" id="jk-q-grid"></div>
-      <div class="jk-mg-status-bar">
-        <span id="jk-q-msg">Cocokkan permintaan pelanggan secepat mungkin!</span>
-        <span class="jk-mg-pill-stat" id="jk-q-score">Tepat: 0 / ${orders.length}</span>
-      </div>
-    `;
-
-    const dotsEl = container.querySelector('#jk-q-dots');
-    const ticketEl = container.querySelector('#jk-q-ticket');
-    const gridEl = container.querySelector('#jk-q-grid');
-    const msgEl = container.querySelector('#jk-q-msg');
-    const scoreEl = container.querySelector('#jk-q-score');
-
-    gridEl.innerHTML = choices.map((ch) => `
-      <button type="button" class="jk-queue-btn" data-id="${escapeHtml(ch.id)}">
-        <span class="jk-queue-icon" style="background:${ch.color}">${iconSVG(ch.icon, '#FFFFFF', 20)}</span>
-        <span>${escapeHtml(ch.label)}</span>
-      </button>
-    `).join('');
-
-    function renderOrder() {
-      dotsEl.innerHTML = statuses.map((st, i) => {
-        const cls = i === idx ? 'active' : (st === 'ok' ? 'done' : (st === 'miss' ? 'miss' : ''));
-        return `<div class="jk-queue-dot ${cls}"></div>`;
-      }).join('');
-
-      const cur = orders[idx];
-      if (!cur) return;
-      const targetChoice = choices.find((c) => c.id === cur.want) || choices[0];
-      ticketEl.innerHTML = `
-        <span class="jk-queue-icon" style="width:46px;height:46px;background:${targetChoice.color}">
-          ${iconSVG(targetChoice.icon, '#FFFFFF', 24)}
-        </span>
-        <div style="flex:1;min-width:0">
-          <div style="font-size:12px;font-weight:700;color:#B45309;text-transform:uppercase;letter-spacing:0.03em">Antrean #${idx + 1} · ${escapeHtml(cur.who)}</div>
-          <div style="font-size:15px;font-weight:800;color:#0F172A;margin-top:2px">Minta: ${escapeHtml(targetChoice.label)}</div>
-          <div style="font-size:12.5px;color:#475569;margin-top:2px">${escapeHtml(cur.note)}</div>
-        </div>
-      `;
-    }
-
-    function onChoiceClick(e) {
-      if (idx >= orders.length || session.isClosed()) return;
-      const btn = e.target.closest('.jk-queue-btn');
-      if (!btn) return;
-      const pick = btn.dataset.id;
-      const cur = orders[idx];
-      if (pick === cur.want) {
-        correct++;
-        combo++;
-        statuses[idx] = 'ok';
-        sfx('coin');
-        msgEl.textContent = combo >= 2 ? `Tepat! Kombo x${combo} beruntun!` : 'Pesanan tepat sasaran!';
-      } else {
-        combo = 0;
-        statuses[idx] = 'miss';
-        sfx('warn');
-        msgEl.textContent = 'Keliru! Perhatikan ikon & label permintaan berikutnya.';
-      }
-      scoreEl.textContent = `Tepat: ${correct} / ${orders.length}`;
-      idx++;
-      if (idx >= orders.length) {
-        renderOrder();
-        session.setTimeout(() => {
-          finish({
-            won: correct >= 4,
-            perfect: correct === orders.length,
-            summary: `Layanan antrean selesai: ${correct} dari ${orders.length} tepat.`
-          });
-        }, 350);
-      } else {
-        renderOrder();
-      }
-    }
-
-    gridEl.addEventListener('click', onChoiceClick);
-    session.onCleanup(() => gridEl.removeEventListener('click', onChoiceClick));
-    renderOrder();
-  }
-
-  // ---------------------------------------------------------------------------
-  // ENGINE 5: PENATAAN PARKIR & RUANG KILAT
-  // ---------------------------------------------------------------------------
   function mountTataRuang(container, ev, session, finish) {
     const W = 540, H = 300;
     const isParkir = ev.variant !== 'kamar';
@@ -2280,6 +2396,8 @@
       mountTataRuang(bodyEl, ev, session, finish);
     } else if (eng === 'ronda') {
       mountRonda(bodyEl, ev, session, finish);
+    } else if (eng === 'ojek') {
+      mountOjek(bodyEl, ev, session, finish);
     } else {
       mountPerbaikan(bodyEl, ev, session, finish);
     }

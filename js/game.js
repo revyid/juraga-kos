@@ -1002,7 +1002,7 @@
       if (all.length === 0) return global.JKMinigames.pickEvent(this.G);
       if (!Array.isArray(this.G.seenEventIds)) this.G.seenEventIds = [];
       // Rotate strictly across ALL 6 distinct mini-game genres so 'inspeksi' never dominates!
-      const engineOrder = ['perbaikan', 'antrean', 'mediasi', 'tata_ruang', 'ronda', 'inspeksi'];
+      const engineOrder = ['ojek', 'antrean', 'perbaikan', 'ronda', 'mediasi', 'tata_ruang', 'inspeksi'];
       const nextEng = engineOrder[this.G.seenEventIds.length % engineOrder.length];
       let pool = all.filter(e => (e.type || e.engine) === nextEng && !this.G.seenEventIds.includes(e.id));
       if (pool.length === 0) pool = all.filter(e => (e.type || e.engine) === nextEng);
@@ -1455,7 +1455,7 @@
             laundry:      { type: 'antrean', engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Bantu sortir & serahkan cucian penghuni tepat waktu untuk bonus omzet!' },
             warkop:       { type: 'antrean', engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & mie warga dengan cepat untuk tip ekstra!' },
             minimarket:   { type: 'antrean', engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Bantu antrean belanja malam penghuni kos & tetangga.' },
-            parkir_motor: { type: 'tata_ruang', engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Atur barisan motor penghuni sebelum hujan turun.' },
+            parkir_motor: { type: 'ojek', engine: 'ojek', title: 'Ngojek Antar Penghuni (Arcade)', desc: 'Kendarai motor ojol, hindari macet & kumpulkan koin bonus!' },
             pos_satpam:   { type: 'ronda', engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Periksa titik rawan sekitar gerbang kos bersama satpam.' },
             taman_gazebo: { type: 'inspeksi', engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing kesayangan warga yang sembunyi di taman.' }
           };
@@ -1474,10 +1474,61 @@
       if (fmgBtn) {
         fmgBtn.addEventListener('click', () => {
           const mgMap = {
-            laundry:      { id: 'fac_laundry', type: 'antrean', engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Sortir & serahkan pesanan laundry penghuni tepat waktu!' },
-            warkop:       { id: 'fac_warkop', type: 'antrean', engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & makanan warga dengan cepat!' },
-            minimarket:   { id: 'fac_mini', type: 'antrean', engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Layani antrean belanja warga sekitar!' },
-            parkir_motor: { id: 'fac_parkir', type: 'tata_ruang', engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Tata motor penghuni agar rapi dan tidak menghalangi gerbang!' },
+            laundry: {
+              id: 'fac_laundry', type: 'antrean', engine: 'antrean',
+              title: 'Shift Express Laundry Kiloan',
+              subtitle: 'Cocokkan paket cucian penghuni yang benar secepat mungkin!',
+              choices: [
+                { id: 'l1', label: 'Cuci Setrika', sub: 'Kiloan Rapi' },
+                { id: 'l2', label: 'Cuci Selimut', sub: 'Bedcover' },
+                { id: 'l3', label: 'Express 3 Jam', sub: 'Kilat' },
+                { id: 'l4', label: 'Cuci Kering', sub: 'Lipat' }
+              ],
+              orders: [
+                { customer: 'Penghuni 101', request: 'Ambil paket Cuci Setrika 3kg ya!', answer: 'l1' },
+                { customer: 'Penghuni 102', request: 'Saya titip Cuci Selimut tebal.', answer: 'l2' },
+                { customer: 'Karyawan Shift', request: 'Butuh seragam besok, Express 3 Jam!', answer: 'l3' },
+                { customer: 'Mahasiswa', request: 'Cuci Kering lipat saja, hemat.', answer: 'l4' },
+                { customer: 'Tetangga Blok B', request: 'Baju kerja saya, paket Cuci Setrika.', answer: 'l1' }
+              ]
+            },
+            warkop: {
+              id: 'fac_warkop', type: 'antrean', engine: 'antrean',
+              title: 'Jam Sibuk Warkop & Kafe',
+              subtitle: 'Layani pesanan kopi & camilan warga sebelum antrean menumpuk!',
+              choices: [
+                { id: 'w1', label: 'Kopi Susu', sub: 'Gula Aren' },
+                { id: 'w2', label: 'Mie Telur', sub: 'Kuah Hangat' },
+                { id: 'w3', label: 'Es Teh Manis', sub: 'Segar' },
+                { id: 'w4', label: 'Roti Bakar', sub: 'Cokelat Keju' }
+              ],
+              orders: [
+                { customer: 'Mahasiswa', request: 'Kopi Susu gula aren satu ya!', answer: 'w1' },
+                { customer: 'Driver Ojol', request: 'Es Teh Manis dingin, panas banget!', answer: 'w3' },
+                { customer: 'Penghuni Kos', request: 'Hujan gini enaknya Mie Telur kuah!', answer: 'w2' },
+                { customer: 'Warga Taman', request: 'Pesan Roti Bakar buat nongkrong.', answer: 'w4' },
+                { customer: 'Pekerja Remote', request: 'Tambah Kopi Susu satu lagi!', answer: 'w1' }
+              ]
+            },
+            minimarket: {
+              id: 'fac_mini', type: 'antrean', engine: 'antrean',
+              title: 'Kasir Cepat Minimarket 24J',
+              subtitle: 'Scan dan serahkan belanjaan warga dengan cepat & akurat!',
+              choices: [
+                { id: 'm1', label: 'Air Mineral', sub: 'Botol 600ml' },
+                { id: 'm2', label: 'Token PLN', sub: 'Prabayar' },
+                { id: 'm3', label: 'Sabun & Sampo', sub: 'Alat Mandi' },
+                { id: 'm4', label: 'Snack & Roti', sub: 'Camilan' }
+              ],
+              orders: [
+                { customer: 'Penghuni 101', request: 'Beli Token PLN buat kamar ya!', answer: 'm2' },
+                { customer: 'Pelari Sore', request: 'Air Mineral dingin satu botol.', answer: 'm1' },
+                { customer: 'Penghuni Baru', request: 'Cari Sabun & Sampo saset.', answer: 'm3' },
+                { customer: 'Anak Kos', request: 'Snack & Roti buat sarapan besok.', answer: 'm4' },
+                { customer: 'Warga Blok C', request: 'Isi Token PLN 100rb ya, cepat!', answer: 'm2' }
+              ]
+            },
+            parkir_motor: { id: 'fac_parkir', type: 'ojek', engine: 'ojek', title: 'Ngojek Antar Penghuni (Arcade)', subtitle: 'Hindari angkot & lubang jalan, kumpulkan koin bonus!', duration: 22 },
             pos_satpam:   { id: 'fac_satpam', type: 'ronda', engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Cek titik rawan di sekitar kawasan kos!' },
             taman_gazebo: { id: 'fac_taman', type: 'inspeksi', engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing oren yang bersembunyi di sekitar taman!' }
           };
