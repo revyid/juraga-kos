@@ -1,6 +1,4 @@
-// Shared helper for Juragan Kos v1.0 Vercel Serverless API routes
-// Zero external dependencies — uses native Node 18+ fetch against Supabase REST & Auth APIs.
-
+// Shared helper for Juragan Kos v1.1 Vercel Serverless API routes
 const SUPABASE_URL = process.env.SUPABASE_URL || '';
 const SUPABASE_ANON_KEY = process.env.SUPABASE_ANON_KEY || '';
 const SUPABASE_SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
@@ -13,28 +11,23 @@ function sendJson(res, status, data) {
 }
 
 function sanitizeText(str, maxLen = 32) {
-  return String(str || '')
-    .replace(/[<>]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, maxLen);
+  return String(str || '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, maxLen);
 }
 
 async function verifyUser(req) {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
-    return { error: 'Konfigurasi SUPABASE_URL / SUPABASE_ANON_KEY belum diisi di Vercel.', status: 503 };
+    return { error: 'SUPABASE_URL atau SUPABASE_ANON_KEY belum diset di Vercel Environment Variables.', status: 503 };
   }
-  const authHeader = req.headers.authorization || '';
+  const authHeader = req.headers.authorization || req.headers.Authorization || '';
   const token = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
-  if (!token) return { error: 'Token sesi login tidak ditemukan.', status: 401 };
+  if (!token || token === 'local_jwt') {
+    return { error: 'Sesi login cloud belum aktif. Silakan keluar lalu masuk kembali dengan Email & Password.', status: 401 };
+  }
 
   const resp = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-    headers: {
-      apikey: SUPABASE_ANON_KEY,
-      Authorization: `Bearer ${token}`
-    }
+    headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${token}` }
   });
-  if (!resp.ok) return { error: 'Sesi login tidak valid atau kedaluwarsa.', status: 401 };
+  if (!resp.ok) return { error: 'Sesi login kedaluwarsa. Silakan login ulang.', status: 401 };
   const user = await resp.json();
   if (!user || !user.id) return { error: 'Akun pengguna tidak valid.', status: 401 };
   return { user, token };

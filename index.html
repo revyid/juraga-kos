@@ -3,13 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-  <title>Juragan Kos v1.0 — Simulator Kos &amp; Kota Hidup</title>
+  <title>Juragan Kos v1.1 — Simulator Kos, Interior Kamar &amp; Kota Hidup</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=1.0.1">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css?v=1.1.0">
   <script>
-    // Saat deploy di Vercel, /api/config otomatis mengisi supabaseUrl & supabaseAnonKey dari Vercel Environment Variables.
     window.JK_CONFIG = {
       supabaseUrl: "",
       supabaseAnonKey: "",
@@ -20,17 +19,16 @@
 <body>
   <canvas id="game-canvas" aria-label="Peta kota 2.5D Juragan Kos"></canvas>
 
-  <!-- Auth & Onboarding Screen (Proper <form> for Email & Password) -->
+  <!-- Auth & Onboarding Screen -->
   <div id="auth-screen">
     <div class="auth-card">
       <div class="auth-brand">
         <h1>Juragan Kos</h1>
-        <span class="auth-version">Rilis v1.0</span>
+        <span class="auth-version">Rilis v1.1</span>
       </div>
 
-      <!-- Step 1: Login / Register Form -->
       <form id="auth-step-login" novalidate>
-        <p class="auth-sub">Masuk atau daftar dengan Email dan Password untuk menyimpan tata kota, cerita 4 babak, avatar, dan 6 pulau tetangga.</p>
+        <p class="auth-sub">Masuk atau daftar dengan Email &amp; Password untuk menyimpan kamar, tata kota 4 daerah, cerita 4 babak, avatar, dan 6 pulau tetangga.</p>
         <div class="tab-row" role="tablist">
           <button type="button" class="tab-btn active" id="tab-login" role="tab" aria-selected="true">Masuk</button>
           <button type="button" class="tab-btn" id="tab-register" role="tab" aria-selected="false">Daftar akun baru</button>
@@ -51,7 +49,6 @@
         <button type="submit" class="btn btn-primary btn-full" id="btn-auth-submit">Masuk ke kota</button>
       </form>
 
-      <!-- Step 2: District & Full Avatar Setup -->
       <form id="auth-step-setup" style="display:none" novalidate>
         <p class="auth-sub">Tentukan nama kosan, pilih daerah awal dengan arsitektur berbeda, dan atur avatarmu.</p>
         <div class="field">
@@ -72,7 +69,7 @@
             <div class="avatar-controls" id="setup-avatar-controls"></div>
           </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-full" id="btn-finish-setup">Mulai Babak 1: Rumah Tua 4 Kamar</button>
+        <button type="submit" class="btn btn-primary btn-full" id="btn-finish-setup">Mulai Babak 1 &amp; Panduan Singkat</button>
       </form>
     </div>
   </div>
@@ -92,11 +89,11 @@
         <span class="stat-val cash tabular" id="hud-cash">Rp 3.200.000</span>
       </div>
       <div class="stat-pill">
-        <span class="stat-label">Penghuni</span>
+        <span class="stat-label">Kamar</span>
         <span class="stat-val tabular" id="hud-occ">0 / 4</span>
       </div>
       <div class="stat-pill">
-        <span class="stat-label">Reputasi dan mood</span>
+        <span class="stat-label">Rep / Mood</span>
         <span class="stat-val tabular" id="hud-rep-mood">65 / 80%</span>
       </div>
     </div>
@@ -113,6 +110,7 @@
         <button type="button" class="spd-btn" data-spd="3">3x</button>
       </div>
       <span class="conn-status connected" id="hud-conn"><span class="conn-dot"></span><span id="hud-conn-txt">Terhubung</span></span>
+      <button type="button" class="btn btn-soft btn-sm" id="btn-tutorial-open">Panduan</button>
       <button type="button" class="btn btn-soft btn-sm" id="btn-audio-quick">Audio</button>
     </div>
   </header>
@@ -120,18 +118,34 @@
   <!-- Story Banner -->
   <button type="button" id="story-chip" style="display:none">
     <div class="st-title" id="story-chip-title">Babak 1: Rumah Tua 4 Kamar</div>
-    <div class="st-goal" id="story-chip-goal">Terima 2 penghuni dan bangun 1 fasilitas.</div>
+    <div class="st-goal" id="story-chip-goal">Terima 2 penghuni &amp; upgrade 1 kamar.</div>
   </button>
 
   <!-- Neighbor Bridge Dock -->
   <div id="neighbor-dock" style="display:none">
     <div class="nbr-info">
-      <div class="nbr-name" id="nbr-active-name">Mbak Rina</div>
-      <div class="nbr-meta" id="nbr-active-meta">JK-7241 (Online)</div>
+      <div class="nbr-name" id="nbr-active-name">Pulau Tetangga</div>
+      <div class="nbr-meta" id="nbr-active-meta">Belum ada teman</div>
     </div>
     <button type="button" class="btn btn-soft btn-sm" id="btn-nbr-next">Ganti</button>
-    <button type="button" class="btn btn-primary btn-sm" id="btn-nbr-visit">Kunjungi</button>
+    <button type="button" class="btn btn-teal btn-sm" id="btn-nbr-visit">Kunjungi</button>
   </div>
+
+  <!-- Interactive 4-Step Onboarding Guide -->
+  <aside id="tutorial-card" aria-label="Panduan awal bermain">
+    <div class="tut-head">
+      <span class="tut-step-badge" id="tut-step-badge">Langkah 1 / 4</span>
+      <button type="button" class="btn btn-soft btn-sm" id="btn-tut-skip">Lewati</button>
+    </div>
+    <div class="tut-title" id="tut-title">Cek Denah Kamar &amp; Terima Penghuni</div>
+    <p class="tut-desc" id="tut-desc"></p>
+    <div class="tut-example" id="tut-example"></div>
+    <div class="tut-actions">
+      <button type="button" class="btn btn-soft btn-sm" id="btn-tut-prev">Sebelumnya</button>
+      <button type="button" class="btn btn-primary btn-sm" id="btn-tut-act">Coba Sekarang</button>
+      <button type="button" class="btn btn-teal btn-sm" id="btn-tut-next">Lanjut</button>
+    </div>
+  </aside>
 
   <!-- Camera Controls -->
   <div id="cam-controls" style="display:none">
@@ -141,16 +155,18 @@
     <button type="button" class="cam-btn" id="btn-cam-bridge" aria-label="Fokus jembatan pulau tetangga">P</button>
   </div>
 
-  <!-- Edit City Layout Toolbar -->
+  <!-- Edit City Layout Toolbar with Live Synergy Readout -->
   <div id="edit-bar">
-    <span style="font-size:0.8125rem;font-weight:500;color:#d6d3d1;white-space:nowrap;padding:0 4px">Tata kota:</span>
-    <div id="edit-items" style="display:flex;gap:6px"></div>
-    <button type="button" class="btn btn-primary btn-sm" id="btn-exit-edit">Selesai</button>
+    <div class="edit-synergy" id="edit-synergy-text">Pengaruh Tata Letak: +6 Mood (Parkir Berkanopi dekat kos)</div>
+    <div class="edit-row">
+      <div id="edit-items" style="display:flex;gap:6px"></div>
+      <button type="button" class="btn btn-teal btn-sm" id="btn-exit-edit">Selesai</button>
+    </div>
   </div>
 
   <!-- Bottom Navigation Dock -->
   <nav id="hud-bottom" style="display:none" aria-label="Navigasi utama">
-    <button type="button" class="nav-btn" data-panel="kos">Kos &amp; Penghuni</button>
+    <button type="button" class="nav-btn" data-panel="kos">Kos &amp; Kamar</button>
     <button type="button" class="nav-btn" data-panel="layout">Tata Kota</button>
     <button type="button" class="nav-btn" data-panel="event">Kejadian <span class="nav-badge" id="badge-event" style="display:none">1</span></button>
     <button type="button" class="nav-btn" data-panel="finance">Keuangan</button>
@@ -169,18 +185,16 @@
     </div>
   </div>
 
-  <!-- Toast Container -->
   <div id="toast-wrap" aria-live="polite"></div>
 
-  <!-- Modular v1.0.1 Scripts (cache-busted for Vercel) -->
-  <script src="js/audio.js?v=1.0.1"></script>
-  <script src="js/avatar.js?v=1.0.1"></script>
-  <script src="js/data.js?v=1.0.1"></script>
-  <script src="js/auth.js?v=1.0.1"></script>
-  <script src="js/multiplayer.js?v=1.0.1"></script>
-  <script src="js/npc_ai.js?v=1.0.1"></script>
-  <script src="js/minigames.js?v=1.0.1"></script>
-  <script src="js/city_renderer.js?v=1.0.1"></script>
-  <script src="js/game.js?v=1.0.1"></script>
+  <script src="js/audio.js?v=1.1.0"></script>
+  <script src="js/avatar.js?v=1.1.0"></script>
+  <script src="js/data.js?v=1.1.0"></script>
+  <script src="js/auth.js?v=1.1.0"></script>
+  <script src="js/multiplayer.js?v=1.1.0"></script>
+  <script src="js/npc_ai.js?v=1.1.0"></script>
+  <script src="js/minigames.js?v=1.1.0"></script>
+  <script src="js/city_renderer.js?v=1.1.0"></script>
+  <script src="js/game.js?v=1.1.0"></script>
 </body>
 </html>
