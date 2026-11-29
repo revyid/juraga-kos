@@ -262,7 +262,15 @@
           rep: this.G.rep,
           businesses: this.G.buildings.map(b => b.type),
           facade: this.G.custom.wall,
-          roof: this.G.custom.roof
+          roof: this.G.custom.roof,
+          roomDetails: (this.G.rooms || []).slice(0, 16).map(rm => {
+            const res = (this.G.residents || []).find(r => r.id === rm.residentId);
+            return {
+              roomNo: rm.roomNo, floor: rm.floor, tier: rm.tier,
+              upgrades: rm.upgrades || {}, cleanliness: rm.cleanliness || 85,
+              resident: res ? { name: res.name, role: res.role, mood: res.mood, avatar: res.avatar } : null
+            };
+          })
         };
         global.JKMultiplayer.syncCloud(payload, snap).then(() => this.updateHud());
       }
@@ -475,7 +483,9 @@
           },
           onNeighborClick: () => {
             global.JKAudio.init(); global.JKAudio.sfx('click');
-            this.openPanel('multiplayer');
+            const active = global.JKMultiplayer.getActiveNeighbor();
+            if (active) this.openNeighborPeekModal(active, 'rooms');
+            else this.openPanel('multiplayer');
           },
           onTileClick: (gx, gy) => this.handleEditTileClick(gx, gy)
         });
@@ -880,6 +890,115 @@
         this.G.storyClaimed.push(act.act); this.G.storyAct += 1;
         global.JKAudio.sfx('success'); toast(`${act.title} selesai!`, 'ok');
         this.updateHud(); this.saveGame(true); this.closeModal();
+      });
+    },
+
+    openNeighborPeekModal(nbr, peekTab = 'rooms') {
+      const isl = nbr.island || {};
+      const distName = global.JKData.DISTRICTS[nbr.district]?.name || nbr.district || 'Kampus';
+      const roomDetails = Array.isArray(isl.roomDetails) && isl.roomDetails.length > 0
+        ? isl.roomDetails
+        : Array.from({ length: Math.min(8, (isl.floors || 1) * 4) }, (_, idx) => ({
+            roomNo: `${Math.floor(idx / 4) + 1}0${(idx % 4) + 1}`,
+            floor: Math.floor(idx / 4) + 1,
+            tier: 'standar',
+            upgrades: {},
+            cleanliness: 85,
+            resident: null
+          }));
+      const bizList = (Array.isArray(isl.businesses) ? isl.businesses : []).filter(t => t !== 'kos_utama');
+
+      let bodyHtml = '';
+      if (peekTab === 'rooms') {
+        bodyHtml = `
+          <p style="font-size:0.8rem;color:#64748b;margin:0 0 10px">
+            Mengintip interior asli <strong>${nbr.kos_name}</strong> (${isl.floors || 1} lantai · ${roomDetails.length} kamar · DTK ${isl.dtk || 50}/100):
+          </p>
+          <div class="room-grid">
+            ${roomDetails.map(rm => `
+              <div class="room-card" style="cursor:default">
+                <div class="room-card-top">
+                  <span class="room-no">Kamar ${rm.roomNo} (${rm.tier})</span>
+                  <span class="room-status ${rm.resident ? 'occ' : 'empty'}">${rm.resident ? rm.resident.name.split(' ')[0] : 'Kosong'}</span>
+                </div>
+                ${renderRoomInteriorSVG(rm, rm.resident)}
+                <div style="font-size:0.74rem;color:#64748b;margin-top:6px">
+                  ${rm.resident ? `${rm.resident.name} (${rm.resident.role}) · Mood ${rm.resident.mood}%` : 'Belum ada penghuni'}
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+      } else {
+        bodyHtml = `
+          <p style="font-size:0.8rem;color:#64748b;margin:0 0 10px">
+            Fasilitas &amp; usaha yang sudah dibangun di pulau <strong>${nbr.display_name}</strong> (${distName}):
+          </p>
+          ${bizList.length === 0 ? '<p style="font-size:0.84rem;color:#64748b">Teman ini belum membangun kavling fasilitas tambahan di pulaunya.</p>' : bizList.map(bt => {
+            const def = global.JKData.PLACEABLES[bt];
+            if (!def) return '';
+            return `<div class="list-card">
+              <div>
+                <strong>${def.name}</strong>
+                <small>${def.desc}</small>
+              </div>
+              <span class="room-status occ">Aktif</span>
+            </div>`;
+          }).join('')}
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+            <button type="button" class="btn btn-teal btn-sm" id="btn-peek-help">Bantu Rawat Pulau (+Rp 75rb)</button>
+            <button type="button" class="btn btn-primary btn-sm" id="btn-peek-gift">Kirim Paket Rp 100rb</button>
+          </div>
+        `;
+      }
+
+      const html = `
+        <div class="list-card" style="margin-bottom:12px;background:#f8fafc">
+          <div style="display:flex;align-items:center;gap:10px">
+            ${global.JKAvatar.renderAvatarSVG(nbr.avatar, 'senang', 44)}
+            <div>
+              <strong>${nbr.kos_name} (${nbr.juragan_code})</strong>
+              <small>Juragan ${nbr.display_name} · ${distName} · Rep ${isl.rep || 65} · ${nbr.online ? 'Online' : 'Offline'}</small>
+            </div>
+          </div>
+          <button type="button" class="btn btn-soft btn-sm" id="btn-peek-back">Daftar Pulau</button>
+        </div>
+        <div class="tab-row" style="margin-bottom:12px">
+          <button type="button" class="tab-btn ${peekTab === 'rooms' ? 'active' : ''}" data-ptab="rooms">Isi Kamar (${roomDetails.length})</button>
+          <button type="button" class="tab-btn ${peekTab === 'facilities' ? 'active' : ''}" data-ptab="facilities">Fasilitas Pulau (${bizList.length})</button>
+        </div>
+        ${bodyHtml}
+      `;
+      this.openModal(`Intip Pulau ${nbr.display_name}`, html);
+
+      document.querySelectorAll('[data-ptab]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          global.JKAudio.sfx('click');
+          this.openNeighborPeekModal(nbr, btn.dataset.ptab);
+        });
+      });
+      const backBtn = $('btn-peek-back');
+      if (backBtn) backBtn.addEventListener('click', () => this.openPanel('multiplayer'));
+
+      const helpBtn = $('btn-peek-help');
+      if (helpBtn) helpBtn.addEventListener('click', async () => {
+        const r = await global.JKMultiplayer.performVisitAction(nbr.id, 'help_care', 0);
+        if (!r.ok) { toast(r.error, 'err'); return; }
+        this.G.cash += 75000; this.G.rep += 8; this.G.stats.neighborHelps += 1;
+        global.JKNpcAI.spawnBridgeCourier('Bantu rawat!', true);
+        global.JKAudio.sfx('success'); toast(`Bantu rawat ${nbr.display_name} berhasil (+Rp 75rb)!`, 'ok');
+        this.updateHud();
+      });
+
+      const giftBtn = $('btn-peek-gift');
+      if (giftBtn) giftBtn.addEventListener('click', async () => {
+        if (this.G.cash < 100000) { toast('Kas kurang dari Rp 100.000.', 'err'); return; }
+        const r = await global.JKMultiplayer.performVisitAction(nbr.id, 'cash', 100000);
+        if (!r.ok) { toast(r.error, 'err'); return; }
+        this.G.cash -= 100000; this.G.rep += 12; this.G.stats.neighborHelps += 1;
+        global.JKNpcAI.spawnBridgeCourier('Paket Rp 100rb!', true);
+        global.JKAudio.sfx('coin'); toast(`Paket Rp 100rb dikirim ke ${nbr.display_name}!`, 'ok');
+        this.updateHud();
       });
     },
 
@@ -1354,7 +1473,10 @@
                   <small>${n.display_name} · ${global.JKData.DISTRICTS[n.district]?.name || n.district} (${n.online ? 'Online' : 'Offline'})</small>
                 </div>
               </div>
-              <button type="button" class="btn btn-soft btn-sm btn-sel-slot" data-idx="${idx}">${idx === mp.activeSlotIndex ? 'Aktif' : 'Sandar'}</button>
+              <div style="display:flex;gap:5px">
+                <button type="button" class="btn btn-primary btn-sm btn-peek-nbr" data-idx="${idx}">Intip</button>
+                <button type="button" class="btn btn-soft btn-sm btn-sel-slot" data-idx="${idx}">${idx === mp.activeSlotIndex ? 'Aktif' : 'Sandar'}</button>
+              </div>
             </div>
           `).join('')}
 
@@ -1399,6 +1521,13 @@
           const r = await mp.addFriendByCode($('inp-add-code')?.value || '', this.G.juraganCode);
           if (!r.ok) { toast(r.error, 'err'); return; }
           toast(`${r.friend.kos_name} masuk Dermaga!`, 'ok'); this.saveGame(true); global.JKNpcAI.syncResidents(this.G); this.updateHud(); this.openPanel('multiplayer');
+        });
+
+        document.querySelectorAll('.btn-peek-nbr').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const target = mp.neighbors[Number(btn.dataset.idx)];
+            if (target) this.openNeighborPeekModal(target, 'rooms');
+          });
         });
 
         document.querySelectorAll('.btn-sel-slot').forEach(btn => {
