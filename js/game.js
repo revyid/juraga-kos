@@ -73,7 +73,7 @@ function createInitialState() {
   rooms[0].residentId = firstRes.id;
   return {
     playerId:'jk_' + Math.random().toString(36).slice(2, 10), createdAt:Date.now(), lastSavedAt:Date.now(),
-    kosName:'Kos Melati Asri', city:'Yogyakarta', tier:1, unlockedFloors:1, day:1, hour:7.5, weather:'Cerah',
+    juraganName:'Juragan', kosName:'Kos Melati Asri', city:'Yogyakarta', playerAvatar:{ skin:'#E2AE82', hair:'#231F1E', shirt:'#C8562E', hijab:null, glasses:false, cap:null }, onboarded:false, tier:1, unlockedFloors:1, day:1, hour:7.5, weather:'Cerah',
     money:3000000, reputation:15, styleScores:{ tegas:0, santai:2, kekeluargaan:1 },
     rooms, facilities:[], decorOwned:[], custom:{ wall:'ivory', roof:'terracotta', balcony:'glass', rooftop:'toren' }, friends:[], plots:INITIAL_PLOTS.map(p => ({ ...p })),
     residents:[firstRes],
@@ -173,7 +173,7 @@ function refreshApplicants() {
 function checkEmergencyMode() { if (G.money < 0 && !modalOpen) { G.stats.emergencyCount++; openEmergencyModal(); } }
 
 function buildSaveBundle(s) {
-  const main = { kosName:s.kosName, city:s.city, tier:s.tier, unlockedFloors:s.unlockedFloors, day:s.day, hour:s.hour, weather:s.weather, money:s.money, reputation:s.reputation, styleScores:s.styleScores, rooms:s.rooms, facilities:s.facilities, decorOwned:s.decorOwned, custom:s.custom, friends:s.friends || [], plots:s.plots, loan:s.loan, stockPrice:s.stockPrice, stockShares:s.stockShares, promoTime:s.promoTime, promoCooldown:s.promoCooldown, eventTriggeredToday:s.eventTriggeredToday, daySummaryShown:s.daySummaryShown, lastTeaser:s.lastTeaser, activeFloor:s.activeFloor, ledger:s.ledger.slice(-20), mgHighScores:s.mgHighScores };
+  const main = { juraganName:s.juraganName, kosName:s.kosName, city:s.city, playerAvatar:s.playerAvatar, onboarded:s.onboarded, tier:s.tier, unlockedFloors:s.unlockedFloors, day:s.day, hour:s.hour, weather:s.weather, money:s.money, reputation:s.reputation, styleScores:s.styleScores, rooms:s.rooms, facilities:s.facilities, decorOwned:s.decorOwned, custom:s.custom, friends:s.friends || [], plots:s.plots, loan:s.loan, stockPrice:s.stockPrice, stockShares:s.stockShares, promoTime:s.promoTime, promoCooldown:s.promoCooldown, eventTriggeredToday:s.eventTriggeredToday, daySummaryShown:s.daySummaryShown, lastTeaser:s.lastTeaser, activeFloor:s.activeFloor, ledger:s.ledger.slice(-20), mgHighScores:s.mgHighScores };
   const residents = { residents:s.residents, applicants:s.applicants }, collection = { memories:s.memories }, progress = { tutorialStep:s.tutorialStep, dailyMissions:s.dailyMissions }, settings = s.settings, stats = s.stats;
   const meta = { schemaVersion:SCHEMA_VERSION, playerId:s.playerId, createdAt:s.createdAt, lastSavedAt:Date.now(), checksum:calcChecksum(JSON.stringify({ main, residents, collection, progress, settings, stats })) };
   return { meta, main, residents, collection, progress, settings, stats };
@@ -288,14 +288,16 @@ function stepSimulation(dt) {
   const bizM = G.plots.reduce((a, p) => a + (p.owned && p.bizType ? BUSINESS_TYPES[p.bizType].mood : 0), 0);
   for (const res of G.residents) {
     const r = G.rooms.find(x => x.id === res.roomId); if (!r) continue;
-    const t = Math.max(15, Math.min(100, ROOM_TYPES[r.type].comfort + facM + decM + bizM + getRoomVibeSummary(r).delta * 9 - (r.issue ? 18 : 0)));
+    const wMod = G.weather === 'Cerah' ? 3 : G.weather === 'Mendung' ? 5 : (G.facilities.includes('jemuran') ? 0 : -4);
+    const t = Math.max(15, Math.min(100, ROOM_TYPES[r.type].comfort + facM + decM + bizM + wMod + getRoomVibeSummary(r).delta * 9 - (r.issue ? 18 : 0)));
     res.mood += (t - res.mood) * dt * 0.12;
   }
 }
 
 function maybeSpawnRoomIssue() {
   const occ = G.rooms.filter(r => r.built && r.residentId && !r.issue);
-  if (!occ.length || Math.random() > 0.42) return;
+  const rainChance = G.weather === 'Hujan' ? (G.facilities.includes('jemuran') ? 0.38 : 0.68) : 0.34;
+  if (!occ.length || Math.random() > rainChance) return;
   const r = occ[Math.floor(Math.random() * occ.length)], iss = ISSUES[Math.floor(Math.random() * ISSUES.length)];
   r.issue = iss.id; r.condition = Math.max(40, r.condition - 14);
   showToast(`Kamar ${r.num}: ${iss.name}! Ketuk untuk perbaiki.`, 'warn'); AudioSys.sfx('event');
@@ -739,7 +741,13 @@ function openNightRecapModal() {
     if (res.mood < 52 && !lateRes) lateRes = { res, room:r, rent:rt.rent };
     else { grossRent += rt.rent; if (vb.status === 'Harmonis') vibeBonus += Math.round(rt.rent * 0.08); }
   }
-  const bizInc = G.plots.reduce((a, p) => (!p.owned || !p.bizType) ? a : a + BUSINESS_TYPES[p.bizType].dailyBase * p.level, 0);
+  const bizInc = G.plots.reduce((a, p) => {
+    if (!p.owned || !p.bizType) return a;
+    let base = BUSINESS_TYPES[p.bizType].dailyBase * p.level;
+    if (G.weather === 'Hujan' && (p.bizType === 'warung' || p.bizType === 'kafe')) base = Math.round(base * 1.25);
+    if (G.weather === 'Cerah' && p.bizType === 'laundry') base = Math.round(base * 1.2);
+    return a + base;
+  }, 0);
   const opCost = G.residents.length * OP_COST_PER_OCCUPIED, interest = Math.round(G.loan * 0.05);
   let lateAct = lateRes ? 'sopan' : null;
   function render() {
@@ -829,7 +837,7 @@ function applySettings() {
 const activePointers = new Map();
 let prevPinchDist = 0;
 function screenToWorld(sx, sy) { return { x:(sx - W / 2 - cam.x) / cam.zoom, y:(sy - H / 2 - cam.y) / cam.zoom }; }
-function clampCam() { const m = 760 * cam.zoom; cam.x = Math.max(-m, Math.min(m, cam.x)); cam.y = Math.max(-440 * cam.zoom, Math.min(460 * cam.zoom, cam.y)); }
+function clampCam() { const m = 1050 * cam.zoom; cam.x = Math.max(-m, Math.min(m, cam.x)); cam.y = Math.max(-440 * cam.zoom, Math.min(460 * cam.zoom, cam.y)); }
 function findHit(wx, wy) { for (let i = hitZones.length - 1; i >= 0; i--) { const h = hitZones[i]; if (wx >= h.x && wx <= h.x + h.w && wy >= h.y && wy <= h.y + h.h) return h; } return null; }
 
 canvas.addEventListener('pointerdown', e => {
@@ -873,7 +881,7 @@ function handlePointerEnd(e) {
         const biz = BUSINESS_TYPES[pl.bizType];
         launchMiniGame(biz.mgIds[Math.floor(Math.random() * biz.mgIds.length)], () => { pl.queueReady = false; pl.queueTimer = 15; G.stats.totalServed++; saveGame(); closeModal(); });
       } else openPlotModal(hit.id);
-    } else if (hit.type === 'resident_chat') { openResidentChatModal(hit.id); } else if (hit.type === 'help') {
+    } else if (hit.type === 'resident_chat') { openResidentChatModal(hit.id); } else if (hit.type === 'neighbor_island') { openRankModal('mp'); } else if (hit.type === 'help') {
       const npc = hit.id, mgId = npc.helpMg;
       launchMiniGame(mgId, () => { npc.helpMg = null; advanceMission('event', 1); saveGame(); closeModal(); });
     }
@@ -907,6 +915,18 @@ function bindUI() {
   document.getElementById('nav-menu').addEventListener('click', () => { AudioSys.unlock(); openMenuModal('data'); });
 
   document.getElementById('rail-missions').addEventListener('click', () => { AudioSys.unlock(); openMissionsModal(); });
+  const avBtn = document.getElementById('hud-avatar'); if (avBtn) avBtn.addEventListener('click', () => openStartScreen(true));
+  const wEl = document.getElementById('hud-weather'); if (wEl) {
+    wEl.style.cursor = 'pointer';
+    wEl.addEventListener('click', () => {
+      const desc = G.weather === 'Hujan'
+        ? 'Hujan deras: Omzet Warung & Kafe +25%, warga pakai payung, dan kamar lebih rawan bocor jika tanpa Kanopi Jemuran.'
+        : G.weather === 'Cerah'
+        ? 'Cerah: Omzet Laundry +20% dan mood semua penghuni +3!'
+        : 'Mendung sejuk: Kenyamanan semua kamar +5%!';
+      showToast(desc, 'good');
+    });
+  }
   document.getElementById('rail-decor').addEventListener('click', () => { AudioSys.unlock(); openDecorModal(); });
   document.getElementById('rail-finance').addEventListener('click', () => { AudioSys.unlock(); openFinanceModal(); });
   document.getElementById('rail-promo').addEventListener('click', () => {
@@ -945,8 +965,117 @@ function loop(ts) {
   requestAnimationFrame(loop);
 }
 
+
+/* ==========================================================================
+   START PAGE, FIRST-TIME SETUP & JURAGAN AVATAR CUSTOMIZER
+   ========================================================================== */
+function renderHudAvatar() {
+  const el = document.getElementById('hud-avatar');
+  if (el) el.innerHTML = renderAvatarSVG(G.playerAvatar || {}, 30);
+}
+
+function openStartScreen(forceSetup = false) {
+  const el = document.getElementById('start-screen');
+  const card = document.getElementById('start-card-body');
+  el.classList.remove('hidden');
+  modalOpen = true;
+
+  const hasSave = !!G.onboarded && !forceSetup;
+  if (hasSave) {
+    card.innerHTML = `
+      <div class="start-hero">
+        <h1>Juragan Kos</h1>
+        <p>Simulator Manajemen Kos &amp; Kota Modern 2.5D Isometrik</p>
+      </div>
+      <div class="avatar-stage" style="justify-content:center;">
+        ${renderAvatarSVG(G.playerAvatar || {}, 68)}
+        <div>
+          <strong style="font-size:1.08em;">${G.juraganName || 'Juragan'} · ${G.kosName}</strong>
+          <div style="font-size:0.84em;color:var(--ink-soft);">Kota ${G.city} · Hari ${G.day} · ${G.unlockedFloors} Lantai · ${fmtRp(G.money)}</div>
+        </div>
+      </div>
+      <div class="quick-steps">
+        <div class="q-step"><strong>1. Urus Penghuni</strong>Ketuk kamar atau penghuni di halaman untuk ngobrol &amp; perbaiki masalah.</div>
+        <div class="q-step"><strong>2. Bangun Kawasan</strong>Beli kapling bisnis &amp; tambah lantai tanpa batas (No-Limit).</div>
+        <div class="q-step"><strong>3. Pulau Tetangga</strong>Geser ke seberang jembatan untuk kunjungi kos teman (Multiplayer).</div>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        <button class="btn btn-primary" id="st-continue" style="width:100%;">Lanjutkan ${G.kosName}</button>
+        <button class="btn" id="st-edit-profile" style="width:100%;">Ubah Avatar &amp; Profil Juragan</button>
+      </div>`;
+    document.getElementById('st-continue').addEventListener('click', () => {
+      AudioSys.unlock(); AudioSys.sfx('coin');
+      el.classList.add('hidden'); modalOpen = false; renderHudAvatar(); updateHUD();
+    });
+    document.getElementById('st-edit-profile').addEventListener('click', () => openStartScreen(true));
+    return;
+  }
+
+  // First-time setup & Avatar Customizer
+  const av = { ...(G.playerAvatar || { skin:'#E2AE82', hair:'#231F1E', shirt:'#C8562E', hijab:null, glasses:false, cap:null }) };
+  const skins  = ['#F1C7A2','#E2AE82','#D49A6A','#B97B4E'];
+  const shirts = ['#C8562E','#1E754D','#2563EB','#60428A','#0F766E','#334155'];
+  const hijabs = [null, '#8E4B64', '#1E754D', '#236192', '#B45309'];
+
+  function drawSetup() {
+    card.innerHTML = `
+      <div class="start-hero">
+        <h1>Selamat Datang di Juragan Kos</h1>
+        <p>Siapkan profil &amp; avatar juraganmu sebelum mulai membangun kota!</p>
+      </div>
+      <div class="avatar-stage">
+        <div id="av-prev-box">${renderAvatarSVG(av, 76)}</div>
+        <div style="flex:1;min-width:180px;">
+          <div style="font-size:0.78em;font-weight:700;">Warna kulit</div>
+          <div class="swatch-row">${skins.map(c => `<button class="swatch ${av.skin === c ? 'active' : ''}" data-sk="${c}" style="background:${c};" aria-label="Kulit"></button>`).join('')}</div>
+          <div style="font-size:0.78em;font-weight:700;margin-top:6px;">Warna baju</div>
+          <div class="swatch-row">${shirts.map(c => `<button class="swatch ${av.shirt === c ? 'active' : ''}" data-sh="${c}" style="background:${c};" aria-label="Baju"></button>`).join('')}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
+            <button class="btn btn-sm ${av.hijab ? 'btn-primary' : ''}" id="av-tgl-hijab">${av.hijab ? 'Hijab: Aktif' : 'Pakai Hijab'}</button>
+            <button class="btn btn-sm ${av.glasses ? 'btn-primary' : ''}" id="av-tgl-glass">${av.glasses ? 'Kacamata: Ya' : 'Kacamata'}</button>
+            <button class="btn btn-sm ${av.cap ? 'btn-primary' : ''}" id="av-tgl-cap">${av.cap ? 'Topi: Ya' : 'Topi'}</button>
+          </div>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field-box"><label for="in-jname">Nama Juragan</label><input id="in-jname" value="${G.juraganName || 'Juragan'}" maxlength="20"></div>
+        <div class="field-box"><label for="in-kname">Nama Kos</label><input id="in-kname" value="${G.kosName || 'Kos Melati Asri'}" maxlength="24"></div>
+        <div class="field-box"><label for="in-city">Kota Awal</label>
+          <select id="in-city">
+            ${['Yogyakarta','Bandung','Jakarta','Surabaya'].map(c => `<option value="${c}" ${G.city === c ? 'selected' : ''}>${c}</option>`).join('')}
+          </select>
+        </div>
+      </div>
+      <div class="quick-steps">
+        <div class="q-step"><strong>1. Kelola Kos</strong>Ketuk kamar untuk perbaiki atau terima pelamar yang cocok Vibe-nya.</div>
+        <div class="q-step"><strong>2. Cuaca &amp; Kota</strong>Hujan naikkan omzet Warung/Kafe +25%, Cerah naikkan Laundry +20%!</div>
+        <div class="q-step"><strong>3. Pulau Teman</strong>Seberangi jembatan kanal untuk lihat &amp; kunjungi kos teman (Multiplayer).</div>
+      </div>
+      <button class="btn btn-primary" id="st-start-go" style="width:100%;min-height:46px;font-size:0.96em;">Mulai Bangun Kos Sekarang!</button>`;
+
+    card.querySelectorAll('[data-sk]').forEach(b => b.addEventListener('click', () => { av.skin = b.getAttribute('data-sk'); drawSetup(); }));
+    card.querySelectorAll('[data-sh]').forEach(b => b.addEventListener('click', () => { av.shirt = b.getAttribute('data-sh'); drawSetup(); }));
+    document.getElementById('av-tgl-hijab').addEventListener('click', () => {
+      const idx = hijabs.indexOf(av.hijab); av.hijab = hijabs[(idx + 1) % hijabs.length]; if (av.hijab) av.cap = null; drawSetup();
+    });
+    document.getElementById('av-tgl-glass').addEventListener('click', () => { av.glasses = !av.glasses; drawSetup(); });
+    document.getElementById('av-tgl-cap').addEventListener('click', () => { av.cap = av.cap ? null : '#1E293B'; if (av.cap) av.hijab = null; drawSetup(); });
+    document.getElementById('st-start-go').addEventListener('click', () => {
+      AudioSys.unlock(); AudioSys.sfx('levelup');
+      G.juraganName = document.getElementById('in-jname').value.trim() || 'Juragan';
+      G.kosName = document.getElementById('in-kname').value.trim() || 'Kos Melati Asri';
+      G.city = document.getElementById('in-city').value || 'Yogyakarta';
+      G.playerAvatar = av; G.onboarded = true;
+      saveGame(true);
+      el.classList.add('hidden'); modalOpen = false; renderHudAvatar(); updateHUD();
+      showToast(`Selamat datang, ${G.juraganName}! Mari bangun ${G.kosName}!`, 'good');
+    });
+  }
+  drawSetup();
+}
+
 window.onload = () => {
-  loadGame(); bindUI(); applySettings(); resizeCanvas(); updateHUD();
+  loadGame(); bindUI(); applySettings(); resizeCanvas(); renderHudAvatar(); updateHUD(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); drawScene(0.016); openStartScreen(false);
   setInterval(() => { if (dirtySave || speed > 0) saveGame(false); }, 30000);
   if (offlineReport) {
     openModal('Laporan selamat datang kembali', `<div class="card"><p style="margin:0 0 8px;">Selama kamu pergi (<b>${offlineReport.hours} jam</b>), kos dan bisnismu tetap berjalan!</p>

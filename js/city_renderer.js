@@ -90,6 +90,25 @@ function drawUrbanTree(gx, gy, sc = 1) {
   ctx.fillStyle = '#6B4E3B'; ctx.fillRect(-3, -20, 6, 17);
   ctx.fillStyle = '#1E6B45'; ctx.beginPath(); ctx.arc(-7, -25, 10, 0, Math.PI * 2); ctx.arc(7, -24, 9.5, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#2E8B57'; ctx.beginPath(); ctx.arc(0, -33, 12, 0, Math.PI * 2); ctx.fill();
+
+  // REAL VISUAL WEATHER EFFECTS (Rain streaks + Ground splashes + Overcast tint!)
+  if (G.weather === 'Hujan' && !G.settings.reduceMotion) {
+    const t = performance.now() * 0.45;
+    ctx.strokeStyle = 'rgba(205, 232, 255, 0.58)'; ctx.lineWidth = 1.3;
+    for (let i = 0; i < 65; i++) {
+      const rx = ((i * 113 + t * 0.45) % 1500) - 750;
+      const ry = ((i * 83 + t * 1.8) % 860) - 430;
+      ctx.beginPath(); ctx.moveTo(rx, ry); ctx.lineTo(rx - 5, ry + 16); ctx.stroke();
+      if (i % 4 === 0) {
+        ctx.strokeStyle = 'rgba(224, 242, 254, 0.35)';
+        ctx.beginPath(); ctx.ellipse(rx - 5, ry + 16, 4 + (t * 0.04 + i) % 5, 2, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(205, 232, 255, 0.58)';
+      }
+    }
+  } else if (G.weather === 'Mendung') {
+    ctx.fillStyle = 'rgba(100, 116, 139, 0.10)';
+    ctx.fillRect(-1200, -700, 2400, 1400);
+  }
   ctx.restore();
 }
 
@@ -101,6 +120,61 @@ function drawStreetLamp(gx, gy, isNight) {
 }
 
 /* MODERN URBAN LANDMARKS (NO VILLAGE LOOK!) */
+
+/* NEIGHBORING MULTIPLAYER ISLAND (Across the 2 Bridges over the Blue Canal!) */
+function drawNeighborMultiplayerIsland(isNight) {
+  const ix = 13.0, iy = -8.5, iw = 8.4, ih = 17.5;
+  // Neighbor island concrete base deck
+  drawIsoBox(ix, iy, -0.75, iw, ih, 0.75, '#C5D0DC', '#94A3B8', '#64748B', 'rgba(30,41,59,0.22)');
+  // Connecting boulevard from the 2 bridges
+  drawIsoBox(ix, 2.95, 0.02, iw - 0.6, 1.4, 0.04, '#334155', '#1E293B', '#0F172A', null);
+  drawIsoBox(ix, -5.0, 0.02, iw - 0.6, 1.2, 0.04, '#334155', '#1E293B', '#0F172A', null);
+  // Pocket park trees on neighbor island
+  drawUrbanTree(ix + 1.4, iy + 1.6, 0.9);
+  drawUrbanTree(ix + 6.6, iy + 1.8, 0.9);
+  drawUrbanTree(ix + 1.6, iy + 15.6, 0.9);
+  drawUrbanTree(ix + 6.4, iy + 15.4, 0.9);
+
+  // Pick active connected friend OR first saved friend OR default demo neighbor island!
+  const friend = (G.friends && G.friends.length > 0) ? G.friends[0] : {
+    kosName: 'Kos Sahabat (Pulau Tetangga)',
+    floors: 2, residents: 5, businesses: 2, netWorth: 7800000, dtk: 42,
+    themeWall: 'sage', themeRoof: 'emerald', isPlaceholder: true
+  };
+  const wp = WALL_PALETTES[friend.themeWall || 'sage'] || WALL_PALETTES.sage;
+  const rp = ROOF_PALETTES[friend.themeRoof || 'emerald'] || ROOF_PALETTES.emerald;
+
+  // Friend's Multi-Story Kos Building on the Neighboring Island!
+  const bx = ix + 1.8, by = -1.6, bw = 4.2, bd = 2.2, flH = 1.45;
+  const maxFl = Math.min(8, Math.max(1, friend.floors || 2));
+  drawIsoBox(bx - 0.4, by - 0.3, 0.02, bw + 0.8, bd + 1.6, 0.05, '#E2E8F0', '#CBD5E1', '#94A3B8');
+  for (let fl = 1; fl <= maxFl; fl++) {
+    const gz = 0.08 + (fl - 1) * flH;
+    drawIsoBox(bx, by, gz, bw, bd, flH, wp.top, isNight ? wp.nightF : wp.front, isNight ? wp.nightS : wp.side);
+    drawFacadeWindows(bx, by + bd, gz + 0.25, bw, flH - 0.45, 3, 1, false, isNight, '#7DD3FC');
+  }
+  const rz = 0.08 + maxFl * flH;
+  drawIsoBox(bx - 0.15, by - 0.15, rz, bw + 0.3, bd + 0.35, 0.24, rp.top, rp.front, rp.side);
+
+  // Friend's side business shop on the same island
+  if ((friend.businesses || 0) > 0) {
+    drawIsoBox(ix + 1.8, 5.2, 0.04, 2.2, 1.9, 1.35, '#1D4ED8', '#F8FAFC', '#CBD5E1');
+    drawIsoQuad(iso(ix + 1.9, 7.12, 0.78), iso(ix + 3.9, 7.12, 0.78), iso(ix + 3.9, 7.4, 0.56), iso(ix + 1.9, 7.4, 0.56), '#F59E0B');
+  }
+
+  const labelP = iso(bx + bw * 0.5, by + bd * 0.5, rz + 0.95);
+  badges.push({
+    x:labelP.x, y:labelP.y,
+    text: friend.isPlaceholder ? 'Pulau Tetangga · Multiplayer' : `${friend.kosName} (${friend.floors} Lt.)`,
+    bg: '#0F766E', fg: '#FFF', border: '#99F6E4', pulse: false
+  });
+  hitZones.push({
+    x:labelP.x - 86, y:labelP.y - 18, w:172, h:64,
+    type:'neighbor_island', id:friend,
+    tooltip:`Kunjungi ${friend.kosName} di Pulau Bersebelahan (Multiplayer Vercel)`
+  });
+}
+
 function drawPublicBuildings(isNight) {
   // 1. UNIVERSITAS NUSANTARA (Modern Glass & Concrete Campus Tower)
   drawIsoBox(-10.8, -9.6, 0.04, 4.6, 3.0, 2.8, '#CBD5E1', isNight ? '#64748B' : '#F1F5F9', isNight ? '#475569' : '#CBD5E1');
@@ -280,6 +354,11 @@ function drawWalkingResidents() {
     ctx.fillStyle = res.avatar.skin || '#E2AE82'; ctx.beginPath(); ctx.arc(p.x, p.y - 21 - bob, 6, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = res.avatar.hijab || res.avatar.hair || '#231F1E'; ctx.beginPath(); ctx.arc(p.x, p.y - 23 - bob, 6.2, Math.PI, Math.PI * 2); ctx.fill();
 
+    if (G.weather === 'Hujan') {
+      ctx.fillStyle = '#E89D24';
+      ctx.beginPath(); ctx.arc(p.x, p.y - 29 - bob, 10, Math.PI, 0); ctx.fill();
+      ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p.x, p.y - 29 - bob); ctx.lineTo(p.x, p.y - 18 - bob); ctx.stroke();
+    }
     // Subtle chat bubble indicator above resident's head so player knows they can chat!
     badges.push({ x:p.x, y:p.y - 36, text:`${res.name.split(' ')[0]} · ...`, bg:'#FFFDF9', fg:'#1F242C', border:'#236192', pulse:false });
     hitZones.push({ x:p.x - 28, y:p.y - 48, w:56, h:52, type:'resident_chat', id:res.id, tooltip:`Ngobrol dengan ${res.name} (${res.archetype})` });
@@ -314,6 +393,12 @@ function drawCityNPC(n) {
   ctx.fillStyle = n.shirt; ctx.beginPath(); ctx.roundRect(p.x - 5, p.y - 16 - bob, 10, 12, 4); ctx.fill();
   ctx.fillStyle = n.skin; ctx.beginPath(); ctx.arc(p.x, p.y - 21 - bob, 5.8, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = n.hair; ctx.beginPath(); ctx.arc(p.x, p.y - 23 - bob, 6, Math.PI, Math.PI * 2); ctx.fill();
+  if (G.weather === 'Hujan') {
+    // Cute colorful umbrella during rain!
+    ctx.fillStyle = n.shirt || '#2563EB';
+    ctx.beginPath(); ctx.arc(p.x, p.y - 29 - bob, 10, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.moveTo(p.x, p.y - 29 - bob); ctx.lineTo(p.x, p.y - 18 - bob); ctx.stroke();
+  }
   if (n.helpMg) {
     badges.push({ x:p.x, y:p.y - 36, text:'? Tolong', bg:'#E89D24', fg:'#2D1A02', pulse:true });
     hitZones.push({ x:p.x - 28, y:p.y - 48, w:56, h:52, type:'help', id:n, tooltip:'Bantu warga di jalan!' });
@@ -375,6 +460,7 @@ function drawScene(dt) {
   ctx.setLineDash([]);
 
   drawPublicBuildings(isNight);
+  drawNeighborMultiplayerIsland(isNight);
   [[-11.2,-5.5],[-4.8,-8.0],[2.2,-7.5],[10.6,-5.2],[-11.2,1.6],[-3.4,-4.4],[10.6,1.8],[-11.0,9.8],[2.6,9.5],[10.6,9.8]].forEach(([tx, ty]) => drawUrbanTree(tx, ty, 0.92));
 
   drawBusinessPlot(G.plots[4], isNight); drawBusinessPlot(G.plots[0], isNight); drawBusinessPlot(G.plots[1], isNight);
