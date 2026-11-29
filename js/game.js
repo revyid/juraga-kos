@@ -88,8 +88,11 @@
          </g>`;
 
     // Resident standing/relaxing inside the side-view room!
+    const actHour = (global.JKGame && global.JKGame.G) ? global.JKGame.G.hour : 10;
+    const isSleep = actHour >= 22 || actHour < 6;
+    const actText = !resident ? '' : isSleep ? 'Sedang tidur nyenyak' : (up.desk && actHour >= 14 && actHour < 20) ? 'Kerja / belajar di laptop' : 'Santai di kamar';
     const resSvg = resident
-      ? `<g>
+      ? `<g class="${isSleep ? 'anim-res-bob' : 'anim-res-walk'}">
            <ellipse cx="90" cy="103" rx="11" ry="3.5" fill="rgba(0,0,0,0.14)"/>
            <rect x="85" y="84" width="4.5" height="18" rx="2" fill="#1E293B"/>
            <rect x="90.5" y="84" width="4.5" height="18" rx="2" fill="#1E293B"/>
@@ -97,6 +100,9 @@
            <circle cx="90" cy="54" r="9" fill="${resident.avatar?.skin || '#E8BA94'}"/>
            <path d="M81 53 Q82 43 90 43 Q98 43 99 53 Q94 48 90 48 Q86 48 81 53 Z" fill="${resident.avatar?.hairColor || '#1E1B18'}"/>
            <circle cx="87.5" cy="54" r="1.2" fill="#0F172A"/><circle cx="92.5" cy="54" r="1.2" fill="#0F172A"/>
+           ${isSleep ? '<text class="anim-zzz" x="100" y="42" font-size="9" font-weight="700" fill="#1E3A8A">zZz</text>' : ''}
+           <rect x="64" y="34" width="54" height="11" rx="5" fill="rgba(255,255,255,0.92)" stroke="#CBD5E1" stroke-width="0.8"/>
+           <text x="91" y="42" text-anchor="middle" font-size="6.8" font-weight="700" fill="#1E293B">${actText.slice(0, 16)}</text>
          </g>`
       : `<text x="110" y="54" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6B6159">Kamar Siap Huni</text>`;
 
@@ -464,7 +470,7 @@
             global.JKAudio.init(); global.JKAudio.sfx('click');
             if (b.isKavlingForSale) this.openKavlingBuyModal(b);
             else if (b.type === 'kos_utama') this.openPanel('kos');
-            else toast(`${global.JKData.PLACEABLES[b.type]?.name || b.type} aktif melayani warga.`);
+            else this.openBuildingInteriorModal(b);
           },
           onNeighborClick: () => {
             global.JKAudio.init(); global.JKAudio.sfx('click');
@@ -874,6 +880,56 @@
         global.JKAudio.sfx('success'); toast(`${act.title} selesai!`, 'ok');
         this.updateHud(); this.saveGame(true); this.closeModal();
       });
+    },
+
+    openBuildingInteriorModal(b) {
+      const def = global.JKData.PLACEABLES[b.type];
+      const title = b.name || def?.name || 'Gedung Kota';
+      const desc = def?.desc || 'Fasilitas umum aktif yang melayani penghuni kos dan warga kota setiap hari.';
+      let sceneSvg = '';
+      if (b.type === 'laundry') {
+        sceneSvg = `<svg viewBox="0 0 260 120" width="100%" style="display:block;border-radius:12px;background:#F0F9FF;border:1.5px solid #BAE6FD">
+          <rect x="0" y="92" width="260" height="28" fill="#E0F2FE"/>
+          <rect x="24" y="42" width="52" height="54" rx="5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+          <circle cx="50" cy="70" r="16" fill="#BAE6FD" stroke="#0284C7" stroke-width="2"/>
+          <path class="anim-spin" d="M44 66 Q50 60 56 66 Q50 76 44 66 Z" fill="#0284C7"/>
+          <rect x="92" y="42" width="52" height="54" rx="5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>
+          <circle cx="118" cy="70" r="16" fill="#BAE6FD" stroke="#0284C7" stroke-width="2"/>
+          <path class="anim-spin" d="M112 66 Q118 60 124 66 Q118 76 112 66 Z" fill="#38BDF8"/>
+          <g class="anim-res-walk"><rect x="176" y="54" width="16" height="28" rx="4" fill="#0F766E"/><circle cx="184" cy="44" r="8" fill="#E8BA94"/></g>
+          <text x="130" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="#0369A1">Mesin Cuci Berputar · Cucian Penghuni Beres</text>
+        </svg>`;
+      } else if (b.type === 'warkop') {
+        sceneSvg = `<svg viewBox="0 0 260 120" width="100%" style="display:block;border-radius:12px;background:#FFFBEB;border:1.5px solid #FDE68A">
+          <rect x="0" y="92" width="260" height="28" fill="#FDE68A"/>
+          <rect x="20" y="58" width="110" height="36" rx="4" fill="#92400E"/>
+          <rect x="34" y="42" width="20" height="16" rx="3" fill="#334155"/><text class="anim-zzz" x="44" y="36" font-size="10" fill="#B45309">~~~</text>
+          <g class="anim-res-bob"><rect x="64" y="38" width="16" height="22" rx="4" fill="#EA580C"/><circle cx="72" cy="30" r="8" fill="#D69F72"/></g>
+          <g class="anim-res-walk"><rect x="168" y="56" width="16" height="28" rx="4" fill="#2563EB"/><circle cx="176" cy="46" r="8" fill="#E8BA94"/></g>
+          <text x="130" y="22" text-anchor="middle" font-size="11" font-weight="700" fill="#92400E">Barista Meracik Kopi · Warga Nongkrong</text>
+        </svg>`;
+      } else {
+        sceneSvg = `<svg viewBox="0 0 260 120" width="100%" style="display:block;border-radius:12px;background:#F8FAFC;border:1.5px solid #CBD5E1">
+          <rect x="0" y="92" width="260" height="28" fill="#E2E8F0"/>
+          <rect x="24" y="36" width="60" height="56" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5"/>
+          <rect x="176" y="36" width="60" height="56" rx="4" fill="#FFFFFF" stroke="#64748B" stroke-width="1.5"/>
+          <g class="anim-res-walk"><rect x="114" y="56" width="16" height="28" rx="4" fill="#1D4ED8"/><circle cx="122" cy="46" r="8" fill="#E8BA94"/></g>
+          <g class="anim-res-bob"><rect x="142" y="58" width="16" height="26" rx="4" fill="#16A34A"/><circle cx="150" cy="48" r="8" fill="#D69F72"/></g>
+          <text x="130" y="22" text-anchor="middle" font-size="11" font-weight="700" fill="#1E293B">Aktivitas Dalam ${title}</text>
+        </svg>`;
+      }
+      const html = `
+        ${sceneSvg}
+        <div class="list-card" style="margin-top:12px">
+          <div>
+            <strong>${title}</strong>
+            <small>${desc}</small>
+          </div>
+          <span class="room-status occ">${b.isPublic ? 'Fasilitas Umum' : 'Aktif'}</span>
+        </div>
+        ${def && def.monthlyNet ? `<div style="font-size:0.84rem;font-weight:700;color:${def.monthlyNet > 0 ? '#15803d' : '#b45309'}">Dampak Kas per Siklus: ${fmtRp(def.monthlyNet)} · Mood ${def.moodBonus >= 0 ? '+' : ''}${def.moodBonus}</div>` : ''}
+      `;
+      this.openModal(`Interior ${title}`, html);
     },
 
     openKavlingBuyModal(kv) {

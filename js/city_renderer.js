@@ -95,7 +95,8 @@
   }
 
   function shadeColor(hex, pct) {
-    return shadeHex(hex, pct);
+    const f = Math.abs(pct) > 1 ? pct / 100 : pct;
+    return shadeHex(hex, f);
   }
 
   function worldToScreen(wx, wy) {
@@ -917,11 +918,20 @@
           const wd = gridToWorld(gx + w * (u0 + 0.13), gy + h, z0 + 20);
           ctx.strokeStyle = '#78350F'; ctx.lineWidth = 2.2;
           ctx.beginPath(); ctx.moveTo(wa.x, wa.y); ctx.lineTo(wb.x, wb.y); ctx.moveTo(wc.x, wc.y); ctx.lineTo(wd.x, wd.y); ctx.stroke();
-        } else if (f === 0) {
-          // Open cutaway floor 1 hint: tiny bed visible inside window glow
-          const bedP = gridToWorld(gx + w * (u0 + 0.06), gy + h, z0 + 11);
+        } else {
+          // Live cutaway activity inside unlocked rooms: bed + animated moving resident silhouette!
+          const actShift = Math.sin((animTime || 0) * 1.8 + f * 2.1 + bay * 1.7) * 2.6;
+          const bedP = gridToWorld(gx + w * (u0 + 0.06), gy + h, z0 + 10);
           ctx.fillStyle = '#D9532F';
-          ctx.fillRect(bedP.x - 4, bedP.y - 2, 8, 4);
+          ctx.fillRect(bedP.x - 5, bedP.y - 1.5, 9, 4);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fillRect(bedP.x - 5, bedP.y - 1.5, 3, 2.5);
+          // Animated tiny resident moving inside room
+          const resP = gridToWorld(gx + w * (u0 + 0.07), gy + h, z0 + 14);
+          ctx.fillStyle = ['#1D4ED8', '#0F766E', '#B45309', '#9F1239'][(f + bay) % 4];
+          ctx.fillRect(resP.x - 2 + actShift, resP.y - 3, 4, 5);
+          ctx.beginPath(); ctx.arc(resP.x + actShift, resP.y - 5, 2.1, 0, Math.PI * 2);
+          ctx.fillStyle = '#E8BA94'; ctx.fill();
         }
       }
 
@@ -1817,14 +1827,41 @@
       for (let i = 0; i < treeCoords.length; i++) {
         renderQueue.push({ kind: 'tree', depth: treeCoords[i][0] + treeCoords[i][1] + 0.1, data: { x: treeCoords[i][0], y: treeCoords[i][1] } });
       }
-      // Animated vehicles cruising the main avenue (y = 6.45 & x = 6.45)
+      // Zebra crossings & working 4-corner traffic lights at Perempatan (x:6..7, y:6..7)
       const tSec = animTime || 0;
-      const veh1x = (tSec * 1.4) % 13.2;
+      const tlPhase = Math.floor(tSec / 4) % 3; // 0: green-H/red-V, 1: yellow, 2: red-H/green-V
+      renderQueue.push({ kind: 'zebra_and_lights', depth: 5.5 + 5.5, data: { tlPhase } });
+
+      // Detailed animated vehicles (Bus TransKota, Sedan, Ojol Scooter)
+      const veh1x = (tSec * 1.35) % 13.2;
       const veh2x = 13.2 - ((tSec * 1.05 + 5) % 13.2);
-      const veh3y = (tSec * 1.2 + 3) % 13.0;
-      renderQueue.push({ kind: 'vehicle', depth: veh1x + 6.45, data: { x: veh1x, y: 6.45, color: '#0284C7', bus: true } });
-      renderQueue.push({ kind: 'vehicle', depth: veh2x + 7.25, data: { x: veh2x, y: 7.25, color: '#D9532F', bus: false } });
-      renderQueue.push({ kind: 'vehicle', depth: 6.45 + veh3y, data: { x: 6.45, y: veh3y, color: '#F59E0B', bus: false } });
+      const veh3y = (tSec * 1.15 + 3) % 13.0;
+      const ojolX = (tSec * 1.85 + 2) % 13.2;
+      renderQueue.push({ kind: 'vehicle', depth: veh1x + 6.35, data: { x: veh1x, y: 6.35, color: '#0284C7', vtype: 'bus', dir: 'x' } });
+      renderQueue.push({ kind: 'vehicle', depth: veh2x + 7.35, data: { x: veh2x, y: 7.35, color: '#DC2626', vtype: 'sedan', dir: 'x' } });
+      renderQueue.push({ kind: 'vehicle', depth: ojolX + 6.65, data: { x: ojolX, y: 6.65, color: '#16A34A', vtype: 'ojol', dir: 'x' } });
+      renderQueue.push({ kind: 'vehicle', depth: 6.45 + veh3y, data: { x: 6.45, y: veh3y, color: '#F59E0B', vtype: 'sedan', dir: 'y' } });
+
+      // Ambient City Pedestrians (non-kos citizens walking along sidewalks!)
+      const pedSpecs = [
+        { x: (tSec * 0.55 + 1) % 12.5, y: 5.75, shirt: '#2563EB', skin: '#E8BA94' },
+        { x: 12.5 - ((tSec * 0.48 + 4) % 12.5), y: 7.85, shirt: '#DB2777', skin: '#D69F72' },
+        { x: 5.75, y: (tSec * 0.5 + 2) % 12.2, shirt: '#0F766E', skin: '#C08253' },
+        { x: 7.85, y: 12.2 - ((tSec * 0.45 + 6) % 12.2), shirt: '#7C3AED', skin: '#F5D6BA' },
+        { x: (tSec * 0.4 + 7) % 12.0, y: 5.82, shirt: '#EA580C', skin: '#D69F72' }
+      ];
+      for (let i = 0; i < pedSpecs.length; i++) {
+        renderQueue.push({ kind: 'pedestrian', depth: pedSpecs[i].x + pedSpecs[i].y + 0.12, data: pedSpecs[i] });
+      }
+
+      // Animals: Kucing Oren near Kos/Warkop, Anjing Penjaga near Taman, Fishing Boat in ocean, & Flying Birds!
+      const catX = 4.6 + Math.sin(tSec * 0.6) * 1.4;
+      const catY = 6.1 + Math.cos(tSec * 0.5) * 0.4;
+      const dogX = 8.8 + Math.cos(tSec * 0.7) * 1.1;
+      const dogY = 2.4 + Math.sin(tSec * 0.65) * 0.7;
+      renderQueue.push({ kind: 'animal', depth: catX + catY + 0.1, data: { atype: 'cat', x: catX, y: catY } });
+      renderQueue.push({ kind: 'animal', depth: dogX + dogY + 0.1, data: { atype: 'dog', x: dogX, y: dogY } });
+      renderQueue.push({ kind: 'boat', depth: 15.2 + 11.8, data: { x: 14.8, y: 11.4 + Math.sin(tSec * 0.8) * 0.35 } });
 
       // Empty Neighbor Dock Sign when no friends added yet
       if (!activeNeighbor) {
@@ -1936,6 +1973,7 @@
             const p = gridToWorld(pl.x + 0.9, pl.y + 0.4, 24);
             drawWorldLabel(p.x, p.y, pl.label, 'rgba(3,105,161,0.9)', '#FFFFFF', '#7DD3FC');
           }
+          recordBuildingHitbox({ id: pl.kind, type: pl.kind, name: pl.label, x: pl.x, y: pl.y, isPublic: true }, pl.x, pl.y, 2, 2, 42);
         } else if (item.kind === 'kavling_for_sale') {
           const kv = item.data;
           drawIsoDiamond(kv.x, kv.y, 1.15, 1.15, '#D6C7A9', '#A16207', 1.6);
@@ -1957,16 +1995,82 @@
           ctx.fillStyle = '#78350F'; ctx.fillRect(tc.x - 2.5, tc.y - 12, 5, 12);
           ctx.beginPath(); ctx.arc(tc.x, tc.y - 18, 11, 0, Math.PI * 2); ctx.fillStyle = '#15803D'; ctx.fill();
           ctx.beginPath(); ctx.arc(tc.x - 4, tc.y - 21, 7, 0, Math.PI * 2); ctx.fillStyle = '#22C55E'; ctx.fill();
+        } else if (item.kind === 'zebra_and_lights') {
+          // Zebra crossings around Perempatan (x:6..7, y:6..7)
+          ctx.fillStyle = 'rgba(255,255,255,0.88)';
+          for (let s = 0; s < 4; s++) {
+            const z1 = gridToWorld(5.65, 6.12 + s * 0.42, 0.5);
+            ctx.fillRect(z1.x - 5, z1.y - 1.5, 10, 2.5);
+            const z2 = gridToWorld(8.25, 6.12 + s * 0.42, 0.5);
+            ctx.fillRect(z2.x - 5, z2.y - 1.5, 10, 2.5);
+          }
+          // 2 Traffic Light Poles with cycling Red/Yellow/Green bulbs
+          const tlCols = item.data.tlPhase === 0 ? ['#16A34A', '#DC2626'] : item.data.tlPhase === 1 ? ['#FACC15', '#FACC15'] : ['#DC2626', '#16A34A'];
+          [[5.8, 5.8, tlCols[0]], [8.1, 8.1, tlCols[1]]].forEach(([tx, ty, col]) => {
+            const tp = gridToWorld(tx, ty, 0);
+            ctx.strokeStyle = '#334155'; ctx.lineWidth = 2.4;
+            ctx.beginPath(); ctx.moveTo(tp.x, tp.y); ctx.lineTo(tp.x, tp.y - 22); ctx.stroke();
+            ctx.fillStyle = '#0F172A'; ctx.fillRect(tp.x - 3.5, tp.y - 28, 7, 13);
+            ctx.beginPath(); ctx.arc(tp.x, tp.y - 22, 2.4, 0, Math.PI * 2);
+            ctx.fillStyle = col; ctx.fill();
+          });
         } else if (item.kind === 'vehicle') {
           const v = item.data;
-          const vc = gridToWorld(v.x, v.y, 4);
-          const w = v.bus ? 24 : 15;
-          const h = v.bus ? 11 : 8;
-          ctx.fillStyle = v.color;
-          drawRoundedRect(vc.x - w / 2, vc.y - h, w, h, 3);
-          ctx.fill();
-          ctx.fillStyle = '#E0F2FE';
-          ctx.fillRect(vc.x - w / 2 + 3, vc.y - h + 2, w - 6, 3.5);
+          const vc = gridToWorld(v.x, v.y, 2);
+          ctx.save();
+          if (v.vtype === 'bus') {
+            // Detailed 3D Bus TransKota
+            ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(vc.x, vc.y + 1, 16, 6, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = v.color; drawRoundedRect(vc.x - 15, vc.y - 14, 30, 13, 3); ctx.fill();
+            ctx.fillStyle = '#E0F2FE'; ctx.fillRect(vc.x - 12, vc.y - 12, 24, 5);
+            ctx.fillStyle = '#FACC15'; ctx.fillRect(vc.x - 15, vc.y - 5, 30, 2);
+            ctx.fillStyle = '#1E293B'; ctx.beginPath(); ctx.arc(vc.x - 9, vc.y - 1, 3, 0, Math.PI * 2); ctx.arc(vc.x + 9, vc.y - 1, 3, 0, Math.PI * 2); ctx.fill();
+          } else if (v.vtype === 'ojol') {
+            // Motor Ojol Scooter + Green Jacket Rider
+            ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(vc.x, vc.y + 1, 7, 3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#1E293B'; ctx.fillRect(vc.x - 5, vc.y - 5, 10, 4);
+            ctx.fillStyle = '#16A34A'; ctx.fillRect(vc.x - 3, vc.y - 11, 6, 7);
+            ctx.beginPath(); ctx.arc(vc.x, vc.y - 13, 3, 0, Math.PI * 2); ctx.fillStyle = '#15803D'; ctx.fill();
+          } else {
+            // Detailed City Sedan with cabin roof & wheels
+            ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(vc.x, vc.y + 1, 11, 4.5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = v.color; drawRoundedRect(vc.x - 10, vc.y - 8, 20, 7, 2.5); ctx.fill();
+            ctx.fillStyle = shadeColor(v.color, 18); drawRoundedRect(vc.x - 6, vc.y - 13, 12, 6, 2); ctx.fill();
+            ctx.fillStyle = '#BAE6FD'; ctx.fillRect(vc.x - 4.5, vc.y - 12, 9, 3.5);
+            ctx.fillStyle = '#0F172A'; ctx.beginPath(); ctx.arc(vc.x - 6, vc.y - 1, 2.4, 0, Math.PI * 2); ctx.arc(vc.x + 6, vc.y - 1, 2.4, 0, Math.PI * 2); ctx.fill();
+          }
+          ctx.restore();
+        } else if (item.kind === 'pedestrian') {
+          const pd = item.data;
+          const pp = gridToWorld(pd.x, pd.y, 0);
+          const bob = Math.abs(Math.sin((animTime || 0) * 7 + pd.x)) * 1.8;
+          ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(pp.x, pp.y, 4, 2, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#334155'; ctx.fillRect(pp.x - 2, pp.y - 5, 4, 5);
+          ctx.fillStyle = pd.shirt; ctx.fillRect(pp.x - 3, pp.y - 11 - bob, 6, 6);
+          ctx.beginPath(); ctx.arc(pp.x, pp.y - 13.5 - bob, 2.8, 0, Math.PI * 2); ctx.fillStyle = pd.skin; ctx.fill();
+        } else if (item.kind === 'animal') {
+          const an = item.data;
+          const ap = gridToWorld(an.x, an.y, 0);
+          const hop = Math.abs(Math.sin((animTime || 0) * 6 + an.x)) * 1.2;
+          if (an.atype === 'cat') {
+            // Kucing Oren!
+            ctx.fillStyle = '#EA580C';
+            ctx.beginPath(); ctx.ellipse(ap.x, ap.y - 3 - hop, 5, 3, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(ap.x + 4, ap.y - 5 - hop, 2.8, 0, Math.PI * 2); ctx.fill();
+            ctx.strokeStyle = '#EA580C'; ctx.lineWidth = 1.4;
+            ctx.beginPath(); ctx.moveTo(ap.x - 4, ap.y - 4 - hop); ctx.quadraticCurveTo(ap.x - 8, ap.y - 9, ap.x - 6, ap.y - 10); ctx.stroke();
+          } else {
+            // Anjing Penjaga!
+            ctx.fillStyle = '#78350F';
+            ctx.beginPath(); ctx.ellipse(ap.x, ap.y - 4 - hop, 6.5, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(ap.x + 5.5, ap.y - 6.5 - hop, 3.2, 0, Math.PI * 2); ctx.fill();
+          }
+        } else if (item.kind === 'boat') {
+          const bp = gridToWorld(item.data.x, item.data.y, 0);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath(); ctx.moveTo(bp.x - 16, bp.y); ctx.lineTo(bp.x + 16, bp.y); ctx.lineTo(bp.x + 11, bp.y + 6); ctx.lineTo(bp.x - 11, bp.y + 6); ctx.closePath(); ctx.fill();
+          ctx.fillStyle = '#D9532F'; ctx.fillRect(bp.x - 6, bp.y - 7, 12, 7);
+          ctx.fillStyle = '#BAE6FD'; ctx.fillRect(bp.x - 4, bp.y - 5, 8, 3);
         } else if (item.kind === 'empty_nbr_sign') {
           const sp = gridToWorld(item.data.x + 0.5, item.data.y + 0.5, 16);
           drawWorldLabel(sp.x, sp.y, 'Pulau Tetangga · Undang Teman', 'rgba(35,31,32,0.84)', '#FFFDF7', '#F59E0B');
@@ -1983,6 +2087,24 @@
       }
 
       ctx.restore(); // exit world camera transform
+
+      // 6b. Coastal Panorama: Drifting Clouds & Flapping Birds across the sky!
+      if (!night) {
+        const cw = canvas.width / (global.devicePixelRatio || 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.68)';
+        for (let c = 0; c < 3; c++) {
+          const cx = ((animTime * (12 + c * 4) + c * 320) % (cw + 180)) - 90;
+          const cy = 42 + c * 28;
+          ctx.beginPath(); ctx.arc(cx, cy, 16, 0, Math.PI * 2); ctx.arc(cx + 18, cy - 5, 20, 0, Math.PI * 2); ctx.arc(cx + 36, cy, 15, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.strokeStyle = '#334155'; ctx.lineWidth = 1.6;
+        for (let b = 0; b < 4; b++) {
+          const bx = ((animTime * 42 + b * 170) % (cw + 120)) - 60;
+          const by = 68 + (b % 2) * 34 + Math.sin(animTime * 3 + b) * 6;
+          const flap = Math.sin(animTime * 10 + b * 1.5) * 4;
+          ctx.beginPath(); ctx.moveTo(bx - 6, by + flap); ctx.quadraticCurveTo(bx - 2, by - 3, bx, by); ctx.quadraticCurveTo(bx + 2, by - 3, bx + 6, by + flap); ctx.stroke();
+        }
+      }
 
       // 7. Screen-space weather & time-of-day lighting effects
       updateAndDrawWeather(weather, G.hour, safeDt);
