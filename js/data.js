@@ -55,6 +55,30 @@
     desk:    { id: 'desk', name: 'Meja Kerja & Wi-Fi Pro', baseLabel: 'Meja Lipat', cost: 380000, rentBonus: 130000, moodBonus: 5 }
   };
 
+  const ACTION_DURATIONS = {
+    clean: 6,
+    unlock_room: 15,
+    up_bed: 10,
+    up_desk: 10,
+    up_cooling: 14,
+    up_bath: 22,
+    tier_nyaman: 18,
+    tier_vip: 25,
+    floor: 30,
+    kav_taman_gazebo: 14,
+    kav_parkir_motor: 16,
+    kav_pos_satpam: 18,
+    kav_laundry: 20,
+    kav_warkop: 22,
+    kav_minimarket: 28
+  };
+
+  const STAFF_ROLES = [
+    { id: 'staff_asep', name: 'Kang Asep', role: 'Tukang & Kebersihan', salary: 180000, hireCost: 450000, perk: 'Percepat semua timer renovasi 35% & jaga kebersihan kamar.', avatar: { skin: '#9C623B', hair: 'pendek', hairColor: '#1E1B18', outfit: 'kaus_santai', outfitColor: '#B45309', glasses: 'none', facialHair: 'janggut_tipis', accessory: 'none' } },
+    { id: 'staff_rini', name: 'Mbak Rini', role: 'Barista & Kasir Usaha', salary: 220000, hireCost: 600000, perk: 'Naikkan pemasukan Warkop, Laundry & Minimarket +25%.', avatar: { skin: '#E8BA94', hair: 'hijab_modern', hairColor: '#0F766E', outfit: 'kardigan', outfitColor: '#1E3A8A', glasses: 'bulat', facialHair: 'none', accessory: 'tas_selempang' } },
+    { id: 'staff_jaka', name: 'Pak Jaka', role: 'Satpam Shift Malam', salary: 200000, hireCost: 520000, perk: 'Tambah +8 Mood penghuni & keamanan malam ekstra.', avatar: { skin: '#C08253', hair: 'rapi_klimis', hairColor: '#1E1B18', outfit: 'kemeja_juragan', outfitColor: '#334155', glasses: 'none', facialHair: 'kumis', accessory: 'jam_tangan' } }
+  ];
+
   function createFloorRooms(floorNum) {
     const rooms = [];
     for (let i = 1; i <= 4; i++) {
@@ -62,6 +86,8 @@
         id: `r_${floorNum}0${i}`,
         roomNo: `${floorNum}0${i}`,
         floor: floorNum,
+        unlocked: floorNum === 1 && i <= 2, // Kamar 101 & 102 siap huni; 103, 104 & lantai atas harus dibuka dulu!
+        unlockCost: 450000 + (floorNum - 1) * 250000,
         tier: 'standar',
         upgrades: { bed: false, cooling: false, bath: false, desk: false },
         cleanliness: 88,
@@ -336,7 +362,7 @@
 
   global.JKData = {
     DISTRICTS, ROOM_TIERS, ROOM_UPGRADES, PLACEABLES, STORY_NPCS, STORY_ACTS,
-    RESIDENT_DIALOGUES, TUTORIAL_STEPS,
+    RESIDENT_DIALOGUES, TUTORIAL_STEPS, ACTION_DURATIONS, STAFF_ROLES,
     createFloorRooms, calcRoomRent, evaluateLayoutEffects, createApplicant
   };
 })(window);

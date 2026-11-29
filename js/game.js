@@ -99,22 +99,64 @@
 
     // Resident standing/relaxing inside the side-view room!
     const actHour = (global.JKGame && global.JKGame.G) ? global.JKGame.G.hour : 10;
+    const isLocked = room.unlocked === false;
+    const activeJob = (global.JKGame && global.JKGame.G && Array.isArray(global.JKGame.G.activeTimers))
+      ? global.JKGame.G.activeTimers.find(t => t.targetId === room.id) : null;
+    const roomNum = parseInt(String(room.roomNo || '101'), 10) || 101;
     const isSleep = actHour >= 22 || actHour < 6;
-    const actText = !resident ? '' : isSleep ? 'Sedang tidur nyenyak' : (up.desk && actHour >= 14 && actHour < 20) ? 'Kerja / belajar di laptop' : 'Santai di kamar';
-    const resSvg = resident
-      ? `<g class="${isSleep ? 'anim-res-bob' : 'anim-res-walk'}">
-           <ellipse cx="90" cy="103" rx="11" ry="3.5" fill="rgba(0,0,0,0.14)"/>
-           <rect x="85" y="84" width="4.5" height="18" rx="2" fill="#1E293B"/>
-           <rect x="90.5" y="84" width="4.5" height="18" rx="2" fill="#1E293B"/>
-           <rect x="82" y="64" width="16" height="22" rx="5" fill="${resident.avatar?.outfitColor || '#1D4ED8'}"/>
-           <circle cx="90" cy="54" r="9" fill="${resident.avatar?.skin || '#E8BA94'}"/>
-           <path d="M81 53 Q82 43 90 43 Q98 43 99 53 Q94 48 90 48 Q86 48 81 53 Z" fill="${resident.avatar?.hairColor || '#1E1B18'}"/>
-           <circle cx="87.5" cy="54" r="1.2" fill="#0F172A"/><circle cx="92.5" cy="54" r="1.2" fill="#0F172A"/>
-           ${isSleep ? '<text class="anim-zzz" x="100" y="42" font-size="9" font-weight="700" fill="#1E3A8A">zZz</text>' : ''}
-           <rect x="64" y="34" width="54" height="11" rx="5" fill="rgba(255,255,255,0.92)" stroke="#CBD5E1" stroke-width="0.8"/>
-           <text x="91" y="42" text-anchor="middle" font-size="6.8" font-weight="700" fill="#1E293B">${actText.slice(0, 16)}</text>
-         </g>`
-      : `<text x="110" y="54" text-anchor="middle" font-size="9.5" font-weight="700" fill="#6B6159">Kamar Siap Huni</text>`;
+    const isWorkingOut = actHour >= 8.5 && actHour < 16.0;
+
+    let resSvg = '';
+    if (activeJob) {
+      const pct = Math.max(5, Math.min(100, Math.round(((activeJob.total - activeJob.remaining) / activeJob.total) * 100)));
+      resSvg = `<g>
+        <rect x="0" y="0" width="226" height="124" fill="rgba(15,23,42,0.52)"/>
+        <rect x="28" y="40" width="170" height="44" rx="8" fill="#FFFFFF" stroke="#EA580C" stroke-width="2"/>
+        <text x="113" y="58" text-anchor="middle" font-size="9.5" font-weight="800" fill="#C2410C">${activeJob.label}</text>
+        <rect x="42" y="66" width="142" height="8" rx="4" fill="#E2E8F0"/>
+        <rect x="42" y="66" width="${Math.round(1.42 * pct)}" height="8" rx="4" fill="#EA580C"/>
+        <text x="113" y="73" text-anchor="middle" font-size="6.5" font-weight="700" fill="#0F172A">${Math.ceil(activeJob.remaining)} dtk</text>
+      </g>`;
+    } else if (isLocked) {
+      resSvg = `<g>
+        <rect x="0" y="0" width="226" height="124" fill="rgba(30,41,59,0.68)"/>
+        <line x1="20" y1="20" x2="206" y2="104" stroke="#92400E" stroke-width="7"/>
+        <line x1="206" y1="20" x2="20" y2="104" stroke="#78350F" stroke-width="7"/>
+        <rect x="52" y="46" width="122" height="30" rx="7" fill="#FEF3C7" stroke="#B45309" stroke-width="1.8"/>
+        <text x="113" y="64" text-anchor="middle" font-size="10" font-weight="800" fill="#78350F">TERKUNCI · BUKA KAMAR</text>
+      </g>`;
+    } else if (!resident) {
+      resSvg = `<text x="113" y="56" text-anchor="middle" font-size="9.5" font-weight="700" fill="#64748B">Kamar Siap Huni</text>`;
+    } else if (isWorkingOut) {
+      resSvg = `<g>
+        <rect x="54" y="44" width="118" height="24" rx="12" fill="rgba(255,255,255,0.94)" stroke="#0284C7" stroke-width="1.4"/>
+        <text x="113" y="59" text-anchor="middle" font-size="8.5" font-weight="700" fill="#0369A1">Sedang Bekerja di Kota</text>
+      </g>`;
+    } else if (isSleep) {
+      resSvg = `<g class="anim-res-bob">
+        <circle cx="32" cy="68" r="7.5" fill="${resident.avatar?.skin || '#E8BA94'}"/>
+        <path d="M25 67 Q26 60 32 60 Q38 60 39 67 Z" fill="${resident.avatar?.hairColor || '#1E1B18'}"/>
+        <text class="anim-zzz" x="48" y="54" font-size="10" font-weight="800" fill="#1E3A8A">zZz</text>
+        <rect x="64" y="34" width="84" height="12" rx="6" fill="rgba(255,255,255,0.92)" stroke="#CBD5E1"/>
+        <text x="106" y="42.5" text-anchor="middle" font-size="7" font-weight="700" fill="#1E293B">Tidur Nyenyak</text>
+      </g>`;
+    } else {
+      // 4 Distinct Per-Room Activities based on room number!
+      const mode = roomNum % 4;
+      const actX = mode === 1 ? 112 : mode === 2 ? 44 : mode === 3 ? 68 : 138;
+      const actLabel = mode === 1 ? 'Ngetik di Laptop' : mode === 2 ? 'Baca di Kasur' : mode === 3 ? 'Ngopi di Jendela' : 'Rapikan Kamar';
+      const animCls = mode === 1 || mode === 2 ? 'anim-res-bob' : 'anim-res-walk';
+      resSvg = `<g class="${animCls}">
+        <ellipse cx="${actX}" cy="103" rx="10" ry="3.2" fill="rgba(0,0,0,0.14)"/>
+        <rect x="${actX - 5}" y="84" width="4.5" height="17" rx="2" fill="#1E293B"/>
+        <rect x="${actX + 0.5}" y="84" width="4.5" height="17" rx="2" fill="#1E293B"/>
+        <rect x="${actX - 8}" y="64" width="16" height="22" rx="5" fill="${resident.avatar?.outfitColor || '#1D4ED8'}"/>
+        <circle cx="${actX}" cy="54" r="8.5" fill="${resident.avatar?.skin || '#E8BA94'}"/>
+        <path d="M${actX - 8.5} 53 Q${actX - 7.5} 43 ${actX} 43 Q${actX + 7.5} 43 ${actX + 8.5} 53 Z" fill="${resident.avatar?.hairColor || '#1E1B18'}"/>
+        <rect x="${Math.max(8, actX - 36)}" y="31" width="72" height="12" rx="6" fill="rgba(255,255,255,0.95)" stroke="#CBD5E1" stroke-width="0.9"/>
+        <text x="${Math.max(44, actX)}" y="39.5" text-anchor="middle" font-size="7" font-weight="700" fill="#1E293B">${actLabel}</text>
+      </g>`;
+    }
 
     return `<svg viewBox="0 0 226 124" width="100%" style="display:block;border-radius:10px;border:1.5px solid #D9CBB6;background:${wallTop}">
       <!-- Ceiling & Pendant Lamp -->
@@ -248,6 +290,9 @@
       storyClaimed: [],
       claimedQuests: [],
       seenEventIds: [],
+      activeTimers: [],
+      hiredStaff: [],
+      timedQuests: [],
       tutorialDone: false,
       tutorialStep: 0,
       usedNames: Array.from(usedNames),
@@ -317,6 +362,10 @@
       if (!s.stats) s.stats = { neighborHelps: 0, minigamesWon: 0, monthsPassed: 0 };
       if (!Array.isArray(s.claimedQuests)) s.claimedQuests = [];
       if (!Array.isArray(s.seenEventIds)) s.seenEventIds = [];
+      if (!Array.isArray(s.activeTimers)) s.activeTimers = [];
+      if (!Array.isArray(s.hiredStaff)) s.hiredStaff = [];
+      if (!Array.isArray(s.timedQuests)) s.timedQuests = [];
+      (s.rooms || []).forEach((rm, idx) => { if (typeof rm.unlocked === 'undefined') rm.unlocked = true; if (!rm.unlockCost) rm.unlockCost = 450000; });
       s.schemaVersion = 5;
     },
 
@@ -765,6 +814,7 @@
             this.updateHud();
           }
         }
+        this.tickTimers(dt);
         global.JKNpcAI.update(simDt, this.G);
       }
 
@@ -798,6 +848,119 @@
       this.saveGame(true);
     },
 
+    startTimedJob(job) {
+      if (!Array.isArray(this.G.activeTimers)) this.G.activeTimers = [];
+      if (this.G.activeTimers.some(t => t.targetId === job.targetId)) {
+        toast('Sedang dikerjakan, tunggu hingga selesai!', 'err');
+        return false;
+      }
+      // Kang Asep speeds up all construction/cleaning timers by 35%!
+      const hasAsep = (this.G.hiredStaff || []).includes('staff_asep');
+      const dur = Math.max(3, Math.round(job.duration * (hasAsep ? 0.65 : 1)));
+      this.G.activeTimers.push({ ...job, total: dur, remaining: dur });
+      global.JKAudio.sfx('build');
+      toast(`${job.label} dimulai (${dur} detik${hasAsep ? ', dipercepat Kang Asep!' : ''})`, 'ok');
+      this.updateHud();
+      return true;
+    },
+
+    ensureTimedQuests() {
+      if (!this.G) return;
+      if (!Array.isArray(this.G.timedQuests)) this.G.timedQuests = [];
+      const claimed = this.G.claimedQuests || [];
+      const activeIds = new Set(this.G.timedQuests.map(q => q.id));
+      const pool = DIVERSE_QUESTS.filter(q => !claimed.includes(q.id) && !activeIds.has(q.id));
+      while (this.G.timedQuests.length < 3 && pool.length > 0) {
+        const idx = Math.floor(Math.random() * pool.length);
+        const q = pool.splice(idx, 1)[0];
+        const ttl = 90 + Math.floor(Math.random() * 90); // 90..180 detik waktu misi!
+        this.G.timedQuests.push({ id: q.id, remaining: ttl, total: ttl });
+      }
+    },
+
+    tickTimers(dt) {
+      // Tick expiring timed quests!
+      if (this.G) {
+        if (!Array.isArray(this.G.timedQuests) || this.G.timedQuests.length === 0) this.ensureTimedQuests();
+        let qExpired = false;
+        for (let i = this.G.timedQuests.length - 1; i >= 0; i--) {
+          const tq = this.G.timedQuests[i];
+          tq.remaining -= dt * Math.max(1, this.G.speed || 1);
+          if (tq.remaining <= 0) {
+            const def = DIVERSE_QUESTS.find(x => x.id === tq.id);
+            this.G.timedQuests.splice(i, 1);
+            qExpired = true;
+            if (def) toast(`Misi "${def.title}" habis waktu dan menghilang.`, 'err');
+          }
+        }
+        if (qExpired) {
+          this.ensureTimedQuests();
+          this.updateHud();
+        }
+        // Auto-expire spontaneous story popup after 28s if ignored
+        if (this.G.pendingEvent) {
+          this._spExpiry = (this._spExpiry || 28) - dt;
+          if (this._spExpiry <= 0) {
+            this._spExpiry = 28;
+            const pop = $('story-popup'); if (pop) pop.classList.remove('show');
+            this.G.pendingEvent = null;
+            this.updateHud();
+          }
+        } else {
+          this._spExpiry = 28;
+        }
+      }
+      if (!this.G || !Array.isArray(this.G.activeTimers) || this.G.activeTimers.length === 0) return;
+      let anyDone = false;
+      for (let i = this.G.activeTimers.length - 1; i >= 0; i--) {
+        const t = this.G.activeTimers[i];
+        t.remaining -= dt * Math.max(1, this.G.speed || 1);
+        if (t.remaining <= 0) {
+          this.G.activeTimers.splice(i, 1);
+          this.completeTimedJob(t);
+          anyDone = true;
+        }
+      }
+      // Refresh open modal live if timer finished or once per second while kos/kavling open
+      this._timerUiAcc = (this._timerUiAcc || 0) + dt;
+      if (anyDone || this._timerUiAcc >= 1.0) {
+        this._timerUiAcc = 0;
+        const m = $('modal-backdrop');
+        if (m && m.classList.contains('open') && this._lastOpenPanel && ['kos', 'kavling', 'missions'].includes(this._lastOpenPanel)) {
+          this.openPanel(this._lastOpenPanel);
+        }
+      }
+    },
+
+    completeTimedJob(job) {
+      global.JKAudio.sfx('success');
+      if (job.kind === 'unlock_room') {
+        const rm = this.G.rooms.find(r => r.id === job.targetId);
+        if (rm) { rm.unlocked = true; this.G.rep += 8; toast(`Kamar ${rm.roomNo} resmi dibuka & siap dihuni!`, 'ok'); }
+      } else if (job.kind === 'clean_room') {
+        const rm = this.G.rooms.find(r => r.id === job.targetId);
+        if (rm) { rm.cleanliness = 100; toast(`Kamar ${rm.roomNo} selesai dibersihkan (100%)!`, 'ok'); }
+      } else if (job.kind === 'up_item') {
+        const rm = this.G.rooms.find(r => r.id === job.targetId);
+        if (rm) { rm.upgrades[job.itemKey] = true; this.G.rep += 6; toast(`${job.label} selesai dipasang!`, 'ok'); }
+      } else if (job.kind === 'up_tier') {
+        const rm = this.G.rooms.find(r => r.id === job.targetId);
+        if (rm) { rm.tier = job.nextTierId; this.G.rep += 12; toast(`Kamar ${rm.roomNo} naik kelas ke ${job.nextTierName}!`, 'ok'); }
+      } else if (job.kind === 'add_floor') {
+        this.G.floors += 1;
+        this.G.rooms.push(...global.JKData.createFloorRooms(this.G.floors));
+        this.G.rep += 20;
+        toast(`Lantai ${this.G.floors} selesai dibangun! Buka 4 kamarnya satu per satu.`, 'ok');
+      } else if (job.kind === 'build_kavling') {
+        this.G.buildings.push({ id: 'b_' + Date.now(), type: job.kavType, x: job.x, y: job.y, rot: 0 });
+        this.G.rep += 12;
+        toast(`${job.label} selesai dibangun & mulai beroperasi!`, 'ok');
+      }
+      this.recalcMetrics();
+      this.updateHud();
+      this.saveGame(true);
+    },
+
     calcMonthlyBreakdown() {
       const d = global.JKData.DISTRICTS[this.G.district] || global.JKData.DISTRICTS.kampus;
       let rentIn = 0, plnOut = 0, pdamOut = 0;
@@ -809,17 +972,17 @@
         plnOut += Math.round((t.elecCost + acExtra) * d.utilMult);
         pdamOut += Math.round(t.waterCost * d.utilMult);
       });
-      const bizIn = this.G.buildings.reduce((s, b) => {
-        const net = global.JKData.PLACEABLES[b.type]?.monthlyNet || 0;
-        return s + (net > 0 ? net : 0);
-      }, 0);
+      const hasRini = (this.G.hiredStaff || []).includes('staff_rini');
+      const rawBiz = this.G.buildings.reduce((s, b) => { const net = global.JKData.PLACEABLES[b.type]?.monthlyNet || 0; return s + (net > 0 ? net : 0); }, 0);
+      const bizIn = Math.round(rawBiz * (hasRini ? 1.25 : 1));
       const wifiOut = this.G.residents.length > 0 ? 350000 : 150000;
       const rtOut = 120000 + this.G.floors * 45000;
       const maintOut = this.G.buildings.reduce((s, b) => {
         const net = global.JKData.PLACEABLES[b.type]?.monthlyNet || 0;
         return s + (net < 0 ? Math.abs(net) : 0);
       }, 0);
-      const net = rentIn + bizIn - (plnOut + pdamOut + wifiOut + rtOut + maintOut);
+      const staffOut = (this.G.hiredStaff || []).reduce((s, sid) => s + (global.JKData.STAFF_ROLES.find(x => x.id === sid)?.salary || 0), 0);
+      const net = rentIn + bizIn - (plnOut + pdamOut + wifiOut + rtOut + maintOut + staffOut);
       return { rentIn, bizIn, plnOut, pdamOut, wifiOut, rtOut, maintOut, net };
     },
 
@@ -879,7 +1042,8 @@
           });
           if (room.cleanliness < 60) roomBonus -= 8;
         }
-        res.mood = Math.max(30, Math.min(100, 68 + fx.totalMood + roomBonus));
+        const jakaBonus = (this.G.hiredStaff || []).includes('staff_jaka') ? 8 : 0;
+        res.mood = Math.max(30, Math.min(100, 68 + fx.totalMood + roomBonus + jakaBonus));
       });
       const synEl = $('edit-synergy-text');
       if (synEl) {
@@ -1354,20 +1518,23 @@
       const b = $('btn-buy-kav-now');
       if (b) b.addEventListener('click', () => {
         if (this.G.cash < def.cost) { toast(`Kas belum cukup, butuh ${fmtRp(def.cost)}.`, 'err'); global.JKAudio.sfx('warn'); return; }
-        this.G.cash -= def.cost;
-        this.G.buildings.push({ id: 'b_' + Date.now(), type: def.id, x: kv.x, y: kv.y, rot: 0 });
-        this.G.rep += 12;
-        global.JKAudio.sfx('build');
-        toast(`${def.name} resmi dibangun di kavling!`, 'ok');
-        this.recalcMetrics(); this.updateHud(); this.saveGame(true); this.closeModal();
+        const dur = global.JKData.ACTION_DURATIONS['kav_' + def.id] || 18;
+        if (this.startTimedJob({ kind: 'build_kavling', targetId: 'kav_' + def.id, kavType: def.id, x: kv.x, y: kv.y, label: `Bangun ${def.name}`, duration: dur })) {
+          this.G.cash -= def.cost; this.updateHud(); this.closeModal();
+        }
       });
     },
 
     openPanel(panel) {
+      this._lastOpenPanel = panel;
       if (panel === 'missions') {
         const act = global.JKData.STORY_ACTS.find(a => a.act === this.G.storyAct);
+        this.ensureTimedQuests();
         const claimed = this.G.claimedQuests || [];
-        const activeQuests = DIVERSE_QUESTS.filter(q => !claimed.includes(q.id)).slice(0, 4);
+        const activeQuests = (this.G.timedQuests || []).map(tq => {
+          const def = DIVERSE_QUESTS.find(x => x.id === tq.id);
+          return def ? { ...def, remaining: Math.max(0, Math.ceil(tq.remaining)) } : null;
+        }).filter(Boolean);
         const html = `
           <h3 style="margin:0 0 8px;font-size:0.9rem">Cerita Utama</h3>
           ${act ? `
@@ -1384,7 +1551,7 @@
             const ready = q.check(this.G);
             return `<div class="list-card">
               <div>
-                <strong>${q.title}</strong>
+                <strong>${q.title} <span style="font-size:0.72rem;color:#c2410c;font-weight:700">(Sisa ${q.remaining} dtk)</span></strong>
                 <small>${q.desc} · Hadiah ${fmtRp(q.reward)} + ${q.rep} Rep</small>
               </div>
               ${ready
@@ -1403,6 +1570,8 @@
             const q = DIVERSE_QUESTS.find(x => x.id === btn.dataset.qid);
             if (!q || (this.G.claimedQuests || []).includes(q.id)) return;
             this.G.claimedQuests.push(q.id);
+            this.G.timedQuests = (this.G.timedQuests || []).filter(x => x.id !== q.id);
+            this.ensureTimedQuests();
             this.G.cash += q.reward;
             this.G.rep += q.rep;
             global.JKAudio.sfx('success');
@@ -1413,7 +1582,7 @@
         return;
       }
       if (panel === 'applicants') {
-        const emptyRoom = this.G.rooms.find(r => !r.residentId);
+        const emptyRoom = this.G.rooms.find(r => r.unlocked !== false && !r.residentId);
         const html = `
           <p style="font-size:0.85rem;color:#475569;margin-top:0">
             ${emptyRoom ? `Kamar kosong siap huni: <strong>Kamar ${emptyRoom.roomNo}</strong>.` : 'Semua kamar penuh. Tambah lantai di menu Kos untuk menampung pelamar baru.'}
@@ -1434,7 +1603,7 @@
         this.openModal('Calon Penghuni di Depan Gerbang', html);
         document.querySelectorAll('.btn-quick-acc').forEach(btn => {
           btn.addEventListener('click', () => {
-            const target = this.G.rooms.find(r => !r.residentId);
+            const target = this.G.rooms.find(r => r.unlocked !== false && !r.residentId);
             if (!target) { toast('Kamar penuh! Tambah lantai di menu Kos.', 'err'); return; }
             const ap = this.G.applicants.splice(Number(btn.dataset.idx), 1)[0];
             if (!ap) return;
@@ -1522,33 +1691,44 @@
 
         let tabContent = '';
         if (tab === 'denah') {
+          const floorJob = (this.G.activeTimers || []).find(t => t.kind === 'add_floor');
+          const floorsDesc = Array.from({ length: this.G.floors }, (_, i) => this.G.floors - i);
           tabContent = `
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
-              <div class="floor-tabs" style="margin:0">
-                ${Array.from({ length: this.G.floors }, (_, i) => i + 1).map(f => `
-                  <button type="button" class="btn btn-sm ${f === this.selectedFloor ? 'btn-primary' : 'btn-soft'} btn-floor-tab" data-f="${f}">Lantai ${f}</button>
-                `).join('')}
-              </div>
-              <button type="button" class="btn btn-amber btn-sm" id="btn-add-floor">+ Lantai ${this.G.floors + 1} (${fmtRp(floorCost)})</button>
+              <span style="font-size:0.8rem;color:#475569;font-weight:600">Tampilan Gedung Bertingkat (${this.G.floors} Lantai · Tap kamar untuk buka / upgrade)</span>
+              ${floorJob
+                ? `<span class="timer-pill-hud">Membangun Lantai ${this.G.floors + 1}: ${Math.ceil(floorJob.remaining)} dtk</span>`
+                : `<button type="button" class="btn btn-amber btn-sm" id="btn-add-floor">+ Lantai ${this.G.floors + 1} (${fmtRp(floorCost)} · 30 dtk)</button>`}
             </div>
-            <p style="font-size:0.8rem;color:#64748b;margin:0 0 10px">Tap kamar mana saja untuk membuka interior &amp; upgrade perabotannya.</p>
-            <div class="room-grid">
-              ${floorRooms.map(rm => {
-                const res = this.G.residents.find(x => x.id === rm.residentId);
-                const rent = global.JKData.calcRoomRent(rm, this.G.district);
-                return `
-                  <button type="button" class="room-card ${rm.id === selRoom.id ? 'selected' : ''}" data-rid="${rm.id}">
-                    <div class="room-card-top">
-                      <span class="room-no">Kamar ${rm.roomNo} (${rm.tier})</span>
-                      <span class="room-status ${res ? 'occ' : 'empty'}">${res ? res.name.split(' ')[0] : 'Kosong'}</span>
-                    </div>
-                    ${renderRoomInteriorSVG(rm, res)}
-                    <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#64748b;margin-top:6px">
-                      <span>Sewa: <strong style="color:#15803d">${fmtRp(rent)}</strong></span>
-                      <span>Bersih: ${rm.cleanliness}%</span>
-                    </div>
-                  </button>
-                `;
+            <div class="kos-building-stack">
+              <div class="kos-roof-cap">ATAP ${this.G.kosName.toUpperCase()} (${this.G.floors} LANTAI)</div>
+              ${floorsDesc.map(fl => {
+                const rms = this.G.rooms.filter(r => r.floor === fl);
+                return `<div class="kos-floor-band">
+                  <span class="kos-floor-label">LANTAI ${fl}</span>
+                  <div class="room-grid" style="margin-bottom:0">
+                    ${rms.map(rm => {
+                      const res = this.G.residents.find(x => x.id === rm.residentId);
+                      const rent = global.JKData.calcRoomRent(rm, this.G.district);
+                      const job = (this.G.activeTimers || []).find(t => t.targetId === rm.id);
+                      return `
+                        <button type="button" class="room-card ${rm.id === selRoom.id ? 'selected' : ''}" data-rid="${rm.id}">
+                          <div class="room-card-top">
+                            <span class="room-no">Kamar ${rm.roomNo}</span>
+                            <span class="room-status ${job ? 'empty' : rm.unlocked === false ? 'empty' : res ? 'occ' : 'empty'}">
+                              ${job ? `${Math.ceil(job.remaining)} dtk` : rm.unlocked === false ? 'Terkunci' : res ? res.name.split(' ')[0] : 'Kosong'}
+                            </span>
+                          </div>
+                          ${renderRoomInteriorSVG(rm, res)}
+                          <div style="display:flex;justify-content:space-between;font-size:0.74rem;color:#64748b;margin-top:5px">
+                            <span>${rm.unlocked === false ? `Buka: ${fmtRp(rm.unlockCost || 450000)}` : `Sewa: <strong style="color:#15803d">${fmtRp(rent)}</strong>`}</span>
+                            <span>${rm.unlocked === false ? '15 dtk' : `Bersih ${rm.cleanliness}%`}</span>
+                          </div>
+                        </button>
+                      `;
+                    }).join('')}
+                  </div>
+                </div>`;
               }).join('')}
             </div>
           `;
@@ -1563,8 +1743,10 @@
               <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px">
                 <strong>Kamar ${selRoom.roomNo} · Kelas ${selRoom.tier.toUpperCase()} (${fmtRp(selRent)}/siklus)</strong>
                 <div style="display:flex;gap:6px">
-                  <button type="button" class="btn btn-soft btn-sm" id="btn-clean-room">Bersihkan (50rb)</button>
-                  ${nextTier ? `<button type="button" class="btn btn-teal btn-sm" id="btn-up-tier">Naik ke ${nextTier.name} (${fmtRp(nextTier.upgradeCost)})</button>` : '<span class="room-status occ">Kelas Maksimal</span>'}
+                  ${selRoom.unlocked === false
+                    ? `<button type="button" class="btn btn-amber btn-sm" id="btn-unlock-room">Buka Kamar (${fmtRp(selRoom.unlockCost || 450000)} · 15 dtk)</button>`
+                    : `<button type="button" class="btn btn-soft btn-sm" id="btn-clean-room">Bersihkan (50rb · 6 dtk)</button>
+                       ${nextTier ? `<button type="button" class="btn btn-teal btn-sm" id="btn-up-tier">Naik ${nextTier.name} (${fmtRp(nextTier.upgradeCost)} · ${nextTier.id === 'vip' ? 25 : 18} dtk)</button>` : '<span class="room-status occ">Kelas Maksimal</span>'}`}
                 </div>
               </div>
               <div class="room-inspect-grid">
@@ -1612,6 +1794,20 @@
                   </div>
                 </div>
                 ${rm ? `<button type="button" class="btn btn-soft btn-sm btn-go-room" data-rid="${rm.id}">Lihat Kamar</button>` : ''}
+              </div>`;
+            }).join('')}
+            <h3 style="margin:14px 0 8px;font-size:0.88rem">Staf &amp; Pekerja NPC (${(this.G.hiredStaff || []).length}/${global.JKData.STAFF_ROLES.length})</h3>
+            ${global.JKData.STAFF_ROLES.map(st => {
+              const hired = (this.G.hiredStaff || []).includes(st.id);
+              return `<div class="list-card">
+                <div style="display:flex;align-items:center;gap:10px">
+                  ${global.JKAvatar.renderAvatarSVG(st.avatar, 'senang', 38)}
+                  <div>
+                    <strong>${st.name} (${st.role})</strong>
+                    <small>${st.perk} · Gaji ${fmtRp(st.salary)}/siklus</small>
+                  </div>
+                </div>
+                ${hired ? '<span class="room-status occ">Bekerja</span>' : `<button type="button" class="btn btn-teal btn-sm btn-hire-staff" data-sid="${st.id}">Rekrut ${fmtRp(st.hireCost)}</button>`}
               </div>`;
             }).join('')}
             <h3 style="margin:14px 0 8px;font-size:0.88rem">Pelamar Masuk (${this.G.applicants.length})</h3>
@@ -1676,45 +1872,67 @@
         const addFloorBtn = $('btn-add-floor');
         if (addFloorBtn) addFloorBtn.addEventListener('click', () => {
           if (this.G.cash < floorCost) { toast('Kas belum cukup untuk bangun lantai baru.', 'err'); return; }
-          this.G.cash -= floorCost; this.G.floors += 1;
-          this.G.rooms.push(...global.JKData.createFloorRooms(this.G.floors));
-          this.selectedFloor = this.G.floors; this.selectedRoomId = `r_${this.G.floors}01`;
-          this.G.rep += 18; global.JKAudio.sfx('build');
-          toast(`Lantai ${this.G.floors} (+4 kamar baru) selesai dibangun!`, 'ok');
-          this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
+          if (this.startTimedJob({ kind: 'add_floor', targetId: 'floor_add', label: `Bangun Lantai ${this.G.floors + 1}`, duration: global.JKData.ACTION_DURATIONS.floor })) {
+            this.G.cash -= floorCost; this.updateHud(); this.openPanel('kos');
+          }
+        });
+
+        const unlockBtn = $('btn-unlock-room');
+        if (unlockBtn) unlockBtn.addEventListener('click', () => {
+          const cost = selRoom.unlockCost || 450000;
+          if (this.G.cash < cost) { toast(`Kas belum cukup, butuh ${fmtRp(cost)}.`, 'err'); return; }
+          if (this.startTimedJob({ kind: 'unlock_room', targetId: selRoom.id, label: `Buka Kamar ${selRoom.roomNo}`, duration: global.JKData.ACTION_DURATIONS.unlock_room })) {
+            this.G.cash -= cost; this.updateHud(); this.openPanel('kos');
+          }
         });
 
         const cleanBtn = $('btn-clean-room');
         if (cleanBtn) cleanBtn.addEventListener('click', () => {
           if (this.G.cash < 50000) { toast('Kas kurang dari Rp 50.000.', 'err'); return; }
-          this.G.cash -= 50000; selRoom.cleanliness = 100;
-          global.JKAudio.sfx('success'); toast(`Kamar ${selRoom.roomNo} bersih (100%)!`, 'ok');
-          this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
+          if (this.startTimedJob({ kind: 'clean_room', targetId: selRoom.id, label: `Bersihkan Kamar ${selRoom.roomNo}`, duration: global.JKData.ACTION_DURATIONS.clean })) {
+            this.G.cash -= 50000; this.updateHud(); this.openPanel('kos');
+          }
         });
 
         const upTierBtn = $('btn-up-tier');
         if (upTierBtn && nextTier) upTierBtn.addEventListener('click', () => {
           if (this.G.cash < nextTier.upgradeCost) { toast(`Butuh ${fmtRp(nextTier.upgradeCost)}.`, 'err'); return; }
-          this.G.cash -= nextTier.upgradeCost; selRoom.tier = nextTier.id; this.G.rep += 10;
-          global.JKAudio.sfx('build'); toast(`Kamar ${selRoom.roomNo} naik ke kelas ${nextTier.name}!`, 'ok');
-          this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
+          const dur = nextTier.id === 'vip' ? global.JKData.ACTION_DURATIONS.tier_vip : global.JKData.ACTION_DURATIONS.tier_nyaman;
+          if (this.startTimedJob({ kind: 'up_tier', targetId: selRoom.id, nextTierId: nextTier.id, nextTierName: nextTier.name, label: `Upgrade ${nextTier.name} (${selRoom.roomNo})`, duration: dur })) {
+            this.G.cash -= nextTier.upgradeCost; this.updateHud(); this.openPanel('kos');
+          }
         });
 
         document.querySelectorAll('.btn-room-up').forEach(btn => {
           btn.addEventListener('click', () => {
+            if (selRoom.unlocked === false) { toast('Buka kamar ini dulu sebelum pasang perabotan!', 'err'); return; }
             const u = global.JKData.ROOM_UPGRADES[btn.dataset.uk];
             if (!u || selRoom.upgrades[u.id]) return;
             if (this.G.cash < u.cost) { toast(`Butuh ${fmtRp(u.cost)} untuk pasang ${u.name}.`, 'err'); return; }
-            this.G.cash -= u.cost; selRoom.upgrades[u.id] = true; this.G.rep += 6;
-            global.JKAudio.sfx('build');
-            toast(`${u.name} terpasang di Kamar ${selRoom.roomNo}!`, 'ok');
-            this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
+            const dur = global.JKData.ACTION_DURATIONS['up_' + u.id] || 12;
+            if (this.startTimedJob({ kind: 'up_item', targetId: selRoom.id, itemKey: u.id, label: `Pasang ${u.name}`, duration: dur })) {
+              this.G.cash -= u.cost; this.updateHud(); this.openPanel('kos');
+            }
+          });
+        });
+
+        document.querySelectorAll('.btn-hire-staff').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const st = global.JKData.STAFF_ROLES.find(x => x.id === btn.dataset.sid);
+            if (!st) return;
+            if (this.G.cash < st.hireCost) { toast(`Kas belum cukup, butuh ${fmtRp(st.hireCost)}.`, 'err'); return; }
+            this.G.cash -= st.hireCost;
+            if (!Array.isArray(this.G.hiredStaff)) this.G.hiredStaff = [];
+            this.G.hiredStaff.push(st.id);
+            global.JKAudio.sfx('success');
+            toast(`${st.name} resmi bekerja sebagai ${st.role}!`, 'ok');
+            this.recalcMetrics(); this.updateHud(); this.saveGame(true); this.openPanel('kos');
           });
         });
 
         document.querySelectorAll('.btn-accept-ap').forEach(btn => {
           btn.addEventListener('click', () => {
-            const targetRoom = !selRoom.residentId ? selRoom : this.G.rooms.find(r => !r.residentId);
+            const targetRoom = (selRoom.unlocked !== false && !selRoom.residentId) ? selRoom : this.G.rooms.find(r => r.unlocked !== false && !r.residentId);
             if (!targetRoom) { toast('Semua kamar penuh! Tambah lantai baru dulu.', 'err'); return; }
             const ap = this.G.applicants.splice(Number(btn.dataset.idx), 1)[0];
             if (!ap) return;
