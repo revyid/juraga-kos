@@ -1,4 +1,4 @@
-// Juragan Kos v1.0 — Email & Password Authentication (Supabase Auth + Seamless Local Mode)
+// Juragan Kos v1.0.1 — Email & Password Auth (Auto-reads Vercel /api/config + Seamless Local Mode)
 (function (global) {
   'use strict';
 
@@ -55,6 +55,23 @@
   const JKAuth = {
     isCloud: isCloudConfigured,
 
+    async loadRuntimeConfig() {
+      // Only fetch /api/config when hosted on real http/https origin (skips in sandbox/srcdoc preview)
+      try {
+        if (isCloudConfigured()) return true;
+        if (!global.location || !/^https?:/.test(global.location.protocol)) return false;
+        if (global.location.hostname === 'localhost' && !global.location.port) return false;
+        const resp = await fetch(`${getCfg().apiBase || '/api'}/config`, { cache: 'no-store' });
+        if (!resp.ok) return false;
+        const data = await resp.json();
+        if (data && data.supabaseUrl && data.supabaseAnonKey) {
+          global.JK_CONFIG = { ...getCfg(), supabaseUrl: data.supabaseUrl, supabaseAnonKey: data.supabaseAnonKey };
+          return true;
+        }
+      } catch (_) {}
+      return false;
+    },
+
     getSession() {
       return safeGet(LS_SESSION, null);
     },
@@ -94,10 +111,9 @@
         }
       }
 
-      // Local Account Mode (Offline / Preview)
       const accounts = safeGet(LS_ACCOUNTS, {});
       if (accounts[cleanEmail]) {
-        return { ok: false, error: 'Email sudah terdaftar. Silakan masuk (Login).' };
+        return { ok: false, error: 'Email sudah terdaftar. Silakan masuk.' };
       }
       const userId = 'loc_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
       const juraganCode = genCode();
@@ -148,7 +164,7 @@
       const accounts = safeGet(LS_ACCOUNTS, {});
       const acc = accounts[cleanEmail];
       if (!acc || acc.passwordHash !== simpleHash(password)) {
-        return { ok: false, error: 'Email atau password salah. Belum punya akun? Pilih tab Daftar.' };
+        return { ok: false, error: 'Email atau password salah. Belum punya akun? Pilih tab Daftar akun baru.' };
       }
       const session = {
         mode: 'local',
