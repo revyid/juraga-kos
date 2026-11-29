@@ -17,7 +17,7 @@
   const HALF_W = TILE_W / 2;
   const HALF_H = TILE_H / 2;
 
-  const MIN_ZOOM = 0.52;
+  const MIN_ZOOM = 0.282;
   const MAX_ZOOM = 2.25;
 
   const BUILDING_LABELS = {
@@ -591,46 +591,87 @@
   // Terrain, Canal Water, Bridge, and Island Slabs
   // ---------------------------------------------------------------------------
   function drawIslandsAndCanal(mainTheme, nbrTheme, night) {
-    // 1. Floating island soil/cliff underside for Main Island (0..13, 0..13)
-    drawIslandSlab(0, 0, 14, GRID_H, 24, '#8B7355', '#6B563E');
+    // 1. Massive Main Coastal Peninsula Slab (x: -9..13, y: -7..15 -> 23x23 tiles!)
+    drawIslandSlab(-9, -7, 23, 23, 28, '#9A8262', '#756147');
 
-    // 2. Floating island underside for Neighbor Island (16..22, 0..13)
-    drawIslandSlab(NBR_MIN_X, 0, GRID_W - NBR_MIN_X, GRID_H, 24, '#8B7355', '#6B563E');
+    // 2. Expanded Neighbor Resort Island Slab (x: 16..25, y: -3..15 -> 10x19 tiles!)
+    drawIslandSlab(16, -3, 10, 19, 28, '#9A8262', '#756147');
 
-    // 3. Canal water surface (x=14..15, y=0..13) depressed slightly below ground
+    // 3. Golden Sand Shoreline / Tepi Damai Beach Strip along southern edge (y: 15..16.2)
+    drawIsoDiamond(-9, 15, 23, 1.35, night ? '#645A48' : '#F3DFB6', '#D4BA8B', 1);
+    drawIsoDiamond(16, 15, 10, 1.35, night ? '#645A48' : '#F3DFB6', '#D4BA8B', 1);
+
+    // 4. Deep Canal Water between Main Peninsula and Neighbor Island (x: 14..15, y: -7..17)
     drawCanalWater(night);
 
-    // 4. Tiles for Main Island & Neighbor Island
+    // 5. Render Outer Metropolis Ground Blocks (fast batch polygons for 60 FPS!)
+    // North District (Blok B Perkantoran & Apartemen: x:-9..13, y:-7..-1)
+    drawIsoDiamond(-9, -7, 23, 7, night ? '#26313E' : shadeHex(mainTheme.groundColor, -0.05), 'rgba(15,23,42,0.08)', 1);
+    // West District (Blok C Perumahan, Sekolah & SPBU: x:-9..-1, y:0..15)
+    drawIsoDiamond(-9, 0, 9, 15, night ? '#243038' : shadeHex(mainTheme.groundColor, -0.03), 'rgba(15,23,42,0.08)', 1);
+    // South Promenade Strip (Tepi Damai: x:0..13, y:14..15)
+    drawIsoDiamond(0, 14, 14, 1, night ? '#334155' : '#E2E8F0', '#94A3B8', 1);
+    // Neighbor Island Expansion Perimeter
+    drawIsoDiamond(16, -3, 10, 18, night ? '#25333A' : nbrTheme.groundColor, 'rgba(15,23,42,0.08)', 1);
+
+    // 6. Extended Metropolitan Boulevards & Ring Roads (crisp asphalt + white dashed lane markings)
+    const roadFill = night ? '#1E293B' : mainTheme.roadColor;
+    const swFill = night ? '#334155' : mainTheme.sidewalkColor;
+    // Extended West-East Avenue (x: -9..0, y: 6..7)
+    drawIsoDiamond(-9, 5.7, 9, 2.6, swFill, null, 0);
+    drawIsoDiamond(-9, 6, 9, 2, roadFill, null, 0);
+    // Extended North-South Avenue (x: 6..7, y: -7..0)
+    drawIsoDiamond(5.7, -7, 2.6, 7, swFill, null, 0);
+    drawIsoDiamond(6, -7, 2, 7, roadFill, null, 0);
+    // Outer Northern Ring Road (x: -9..13, y: -1.5..-0.5)
+    drawIsoDiamond(-9, -1.6, 23, 1.2, roadFill, null, 0);
+    // Outer Western Avenue (x: -2.2..-1.0, y: -7..15)
+    drawIsoDiamond(-2.2, -7, 1.2, 22, roadFill, null, 0);
+
+    // 7. Detailed Core Playable Tiles (Main 0..13 & Neighbor 16..22)
     for (let gy = 0; gy < GRID_H; gy++) {
       for (let gx = 0; gx < GRID_W; gx++) {
         if (gx === CANAL_X1 || gx === CANAL_X2) continue;
         const theme = gx <= MAIN_MAX_X ? mainTheme : nbrTheme;
         const road = isRoadTile(gx, gy);
         const sidewalk = isSidewalkTile(gx, gy);
-
         let fill = theme.groundColor;
-        if (road) {
-          fill = theme.roadColor;
-        } else if (sidewalk) {
-          fill = theme.sidewalkColor;
-        } else if ((gx + gy) % 2 === 1) {
-          fill = shadeHex(theme.groundColor, -0.025);
-        }
-
+        if (road) fill = theme.roadColor;
+        else if (sidewalk) fill = theme.sidewalkColor;
+        else if ((gx + gy) % 2 === 1) fill = shadeHex(theme.groundColor, -0.025);
         drawIsoDiamond(gx, gy, 1, 1, fill, 'rgba(15, 23, 42, 0.05)', 0.6);
-
-        // Road center dashed markings
-        if (road) {
-          drawRoadMarkings(gx, gy);
-        }
+        if (road) drawRoadMarkings(gx, gy);
       }
     }
 
-    // 5. Two-lane Canal Bridge at x=14..15, y=6..7
+    // 8. Grand Twin-Tower Suspension Bridge (Jembatan Kepulauan)
     drawCanalBridge(mainTheme, night);
+    // Suspension bridge twin towers & golden cables!
+    const tL = gridToWorld(14.3, 6.0, 0), tR = gridToWorld(15.7, 6.0, 0);
+    ctx.strokeStyle = '#E2E8F0'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.moveTo(tL.x, tL.y); ctx.lineTo(tL.x, tL.y - 44); ctx.moveTo(tR.x, tR.y); ctx.lineTo(tR.x, tR.y - 44); ctx.stroke();
+    ctx.strokeStyle = '#FACC15'; ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(tL.x - 24, tL.y - 4); ctx.quadraticCurveTo(tL.x - 10, tL.y - 24, tL.x, tL.y - 42);
+    ctx.quadraticCurveTo((tL.x + tR.x) * 0.5, tL.y - 16, tR.x, tR.y - 42);
+    ctx.quadraticCurveTo(tR.x + 10, tR.y - 24, tR.x + 24, tR.y - 4);
+    ctx.stroke();
 
-    // 6. Streetlamps along main avenue intersections
+    // 9. Streetlamps along main avenue
     drawStreetLamps(night);
+
+    // 10. Waterfront Wooden Pier & 3 Stilt Cottages over Southern Ocean (Tepi Damai!)
+    const cottCoords = [{ x: 1, y: 17.2, lbl: 'Cottage 1' }, { x: 4.5, y: 17.5, lbl: 'Cottage 2' }, { x: 8, y: 17.2, lbl: 'Cottage 3' }];
+    for (let c = 0; c < cottCoords.length; c++) {
+      const ct = cottCoords[c];
+      // Pier walkway
+      drawIsoDiamond(ct.x + 0.6, 15.8, 0.4, 1.5, '#92400E', '#78350F', 0.8);
+      // Stilt deck
+      drawIsoBox(ct.x, ct.y, 1.8, 1.4, 2, 3, '#D6B88D', '#92400E', '#78350F', '#451A03');
+      // Cottage cabin + limasan roof
+      drawIsoBox(ct.x + 0.2, ct.y + 0.2, 1.4, 1.0, 5, 14, '#FFFDF7', '#FEF3C7', '#E7DCCB', '#78350F');
+      drawLimasanRoof(ct.x + 0.1, ct.y + 0.1, 1.6, 1.2, 19, 10, '#0F766E', 0.35);
+    }
   }
 
   function drawIslandSlab(gx, gy, w, h, depth, leftCol, rightCol) {
@@ -1800,6 +1841,46 @@
           renderQueue.push({ kind: 'kavling_for_sale', depth: kv.x + kv.y + 0.05, data: kv });
         }
       }
+      // === MASSIVE METROPOLIS DISTRICTS (BLOK B SKYLINE, BLOK C PERUMAHAN/SPBU/SEKOLAH, TEPI DAMAI, LIGHTHOUSE) ===
+      // Blok B: High-Rise Office Towers & Apartments (North: y = -6..-3)
+      const skyscrapers = [
+        { x: -7, y: -6, w: 2.2, h: 2.2, floors: 6, wall: '#CBD5E1', glass: '#38BDF8', accent: '#1E3A8A', label: 'Menara Graha' },
+        { x: -4, y: -6, w: 2.2, h: 2.2, floors: 5, wall: '#E2E8F0', glass: '#60A5FA', accent: '#0F766E', label: 'Apartemen Harmoni' },
+        { x: 0,  y: -6, w: 2.4, h: 2.2, floors: 7, wall: '#F1F5F9', glass: '#0284C7', accent: '#1D4ED8', label: 'Wisma Nusantara' },
+        { x: 3,  y: -6, w: 2.0, h: 2.0, floors: 5, wall: '#E5E7EB', glass: '#38BDF8', accent: '#B45309', label: 'Hotel Grand Kota' },
+        { x: 9,  y: -6, w: 2.2, h: 2.2, floors: 6, wall: '#CBD5E1', glass: '#60A5FA', accent: '#334155', label: 'Tower Bisnis C' },
+        { x: 11.5, y: -5.5, w: 1.8, h: 2.0, floors: 4, wall: '#FEF3C7', glass: '#38BDF8', accent: '#D9532F', label: 'Kantor Pos & Bank' }
+      ];
+      for (let i = 0; i < skyscrapers.length; i++) {
+        renderQueue.push({ kind: 'skyscraper', depth: skyscrapers[i].x + skyscrapers[i].y + 2.2, data: skyscrapers[i] });
+      }
+
+      // Blok C (West: x = -8..-3): SPBU Pom Bensin, Sekolah SMA, Pasar Modern & 12 Detailed Perumahan Houses!
+      renderQueue.push({ kind: 'spbu', depth: -5 + 3 + 1.5, data: { x: -5.5, y: 3, label: 'SPBU Nusantara' } });
+      renderQueue.push({ kind: 'sekolah', depth: -8 + 0 + 1.8, data: { x: -8.5, y: 0.5, label: 'SMA Negeri 1' } });
+      renderQueue.push({ kind: 'pasar', depth: -5.5 + 9 + 1.6, data: { x: -5.5, y: 9.2, label: 'Pasar Modern' } });
+
+      // Neighbor Island Lighthouse & Resort Villas
+      renderQueue.push({ kind: 'lighthouse', depth: 23 + 12 + 1.2, data: { x: 23, y: 12, label: 'Mercusuar Pantai' } });
+      renderQueue.push({ kind: 'skyscraper', depth: 21 + 0, data: { x: 21, y: -1.5, w: 2.0, h: 1.8, floors: 4, wall: '#FFFDF7', glass: '#38BDF8', accent: '#0F766E', label: 'Resort Kepulauan' } });
+
+      // 14+ Detailed Indonesian Perumahan Houses across West & South blocks
+      const westHouses = [
+        { x: -8.5, y: 3.5, roof: '#D9532F' }, { x: -8.5, y: 8.5, roof: '#0284C7' }, { x: -8.5, y: 10.5, roof: '#16A34A' },
+        { x: -8.5, y: 12.5, roof: '#D97706' }, { x: -6.2, y: 12.5, roof: '#7C3AED' }, { x: -4.0, y: 12.5, roof: '#DC2626' },
+        { x: -4.5, y: 0.5, roof: '#0F766E' }, { x: -4.5, y: -3.2, roof: '#EA580C' }, { x: -7.5, y: -3.2, roof: '#2563EB' },
+        { x: 9.0, y: -3.2, roof: '#D9532F' }, { x: 11.2, y: -3.2, roof: '#0F766E' }
+      ];
+      for (let i = 0; i < westHouses.length; i++) {
+        renderQueue.push({ kind: 'perumahan', depth: westHouses[i].x + westHouses[i].y + 0.9, data: westHouses[i] });
+      }
+
+      // Coastal Palm Trees along Tepi Damai shoreline
+      const palms = [[-8, 15.2], [-4, 15.2], [0, 15.2], [3.5, 15.2], [7, 15.2], [11, 15.2], [17, 15.2], [21, 15.2]];
+      for (let i = 0; i < palms.length; i++) {
+        renderQueue.push({ kind: 'palm', depth: palms[i][0] + palms[i][1] + 0.2, data: { x: palms[i][0], y: palms[i][1] } });
+      }
+
       // Dense Indonesian Perumahan houses & Lapangan Futsal (like reference image_e41241.png!)
       const perumahan = [
         { x: 2, y: 0, roof: '#DC2626' }, { x: 4, y: 0, roof: '#0284C7' },
@@ -1980,10 +2061,90 @@
           const kp = gridToWorld(kv.x + 0.58, kv.y + 0.58, 12);
           drawWorldLabel(kp.x, kp.y, kv.label, '#FACC15', '#422006', '#EA580C');
           recordBuildingHitbox({ id: kv.id, type: kv.type, x: kv.x, y: kv.y, isKavlingForSale: true }, kv.x, kv.y, 1.15, 1.15, 22);
+        } else if (item.kind === 'skyscraper') {
+          const sk = item.data;
+          const totalH = sk.floors * 16;
+          // Multi-story main tower with detailed floor ledges & window grid
+          drawIsoBox(sk.x, sk.y, sk.w, sk.h, 0, totalH, '#CBD5E1', sk.wall, shadeColor(sk.wall, -14), '#475569');
+          for (let fl = 0; fl < sk.floors; fl++) {
+            const zf = fl * 16;
+            const winCol = night ? (fl % 2 === 0 ? '#FDE68A' : '#94A3B8') : sk.glass;
+            drawLeftWallQuad(sk.x, sk.y, sk.w, sk.h, 0.12, 0.42, zf + 4, zf + 12, winCol, '#334155');
+            drawLeftWallQuad(sk.x, sk.y, sk.w, sk.h, 0.56, 0.88, zf + 4, zf + 12, winCol, '#334155');
+            drawRightWallQuad(sk.x, sk.y, sk.w, sk.h, 0.12, 0.42, zf + 4, zf + 12, winCol, '#334155');
+            drawRightWallQuad(sk.x, sk.y, sk.w, sk.h, 0.56, 0.88, zf + 4, zf + 12, winCol, '#334155');
+          }
+          // Rooftop penthouse crown + antenna spire
+          drawIsoBox(sk.x + 0.3, sk.y + 0.3, sk.w - 0.6, sk.h - 0.6, totalH, 10, sk.accent, shadeColor(sk.accent, -10), shadeColor(sk.accent, -22), '#1E293B');
+          const ant = gridToWorld(sk.x + sk.w * 0.5, sk.y + sk.h * 0.5, totalH + 10);
+          ctx.strokeStyle = '#64748B'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(ant.x, ant.y); ctx.lineTo(ant.x, ant.y - 18); ctx.stroke();
+          ctx.beginPath(); ctx.arc(ant.x, ant.y - 19, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = night ? '#EF4444' : '#F59E0B'; ctx.fill();
+          if (sk.label) {
+            const lp = gridToWorld(sk.x + sk.w * 0.5, sk.y + sk.h * 0.5, totalH + 26);
+            drawWorldLabel(lp.x, lp.y, sk.label, 'rgba(15,23,42,0.86)', '#F8FAFC', '#38BDF8');
+          }
+          recordBuildingHitbox({ id: 'sk_' + sk.x, type: 'pub_civic', name: sk.label || 'Gedung Menara', x: sk.x, y: sk.y, isPublic: true }, sk.x, sk.y, sk.w, sk.h, totalH + 10);
+        } else if (item.kind === 'spbu') {
+          const sp = item.data;
+          drawIsoDiamond(sp.x, sp.y, 2.6, 2.0, '#CBD5E1', '#64748B', 1);
+          // 4 white pillars + fuel pumps
+          drawIsoBox(sp.x + 0.3, sp.y + 0.4, 0.25, 0.25, 0, 20, '#FFFFFF', '#F8FAFC', '#CBD5E1', '#64748B');
+          drawIsoBox(sp.x + 2.0, sp.y + 0.4, 0.25, 0.25, 0, 20, '#FFFFFF', '#F8FAFC', '#CBD5E1', '#64748B');
+          drawIsoBox(sp.x + 0.9, sp.y + 0.8, 0.4, 0.3, 0, 9, '#DC2626', '#EF4444', '#B91C1C', '#7F1D1D');
+          drawIsoBox(sp.x + 1.5, sp.y + 0.8, 0.4, 0.3, 0, 9, '#DC2626', '#EF4444', '#B91C1C', '#7F1D1D');
+          // Iconic Red-White SPBU Canopy Roof
+          drawIsoBox(sp.x + 0.05, sp.y + 0.1, 2.5, 1.8, 20, 7, '#F8FAFC', '#DC2626', '#B91C1C', '#7F1D1D');
+          const lp = gridToWorld(sp.x + 1.3, sp.y + 1.0, 34);
+          drawWorldLabel(lp.x, lp.y, sp.label, 'rgba(185,28,28,0.92)', '#FFFFFF', '#FACC15');
+          recordBuildingHitbox({ id: 'spbu', type: 'spbu', name: sp.label, x: sp.x, y: sp.y, isPublic: true }, sp.x, sp.y, 2.6, 2.0, 28);
+        } else if (item.kind === 'sekolah') {
+          const sc = item.data;
+          drawIsoDiamond(sc.x, sc.y, 2.6, 2.2, '#E2E8F0', '#94A3B8', 1);
+          drawIsoBox(sc.x, sc.y, 2.6, 1.1, 0, 26, '#FFFDF7', '#FEF3C7', '#E7DCCB', '#78350F');
+          drawLimasanRoof(sc.x - 0.06, sc.y - 0.06, 2.72, 1.22, 26, 12, '#B45309', 0.3);
+          // Flagpole with Merah Putih!
+          const fp = gridToWorld(sc.x + 1.3, sc.y + 1.6, 0);
+          ctx.strokeStyle = '#64748B'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(fp.x, fp.y); ctx.lineTo(fp.x, fp.y - 26); ctx.stroke();
+          ctx.fillStyle = '#DC2626'; ctx.fillRect(fp.x, fp.y - 26, 11, 4);
+          ctx.fillStyle = '#FFFFFF'; ctx.fillRect(fp.x, fp.y - 22, 11, 4);
+          const lp = gridToWorld(sc.x + 1.3, sc.y + 0.8, 44);
+          drawWorldLabel(lp.x, lp.y, sc.label, 'rgba(30,58,138,0.9)', '#FFFFFF', '#F8FAFC');
+          recordBuildingHitbox({ id: 'sekolah', type: 'sekolah', name: sc.label, x: sc.x, y: sc.y, isPublic: true }, sc.x, sc.y, 2.6, 2.2, 38);
+        } else if (item.kind === 'pasar') {
+          const ps = item.data;
+          drawIsoBox(ps.x, ps.y, 2.6, 2.0, 0, 22, '#FDE68A', '#FFFBEB', '#F59E0B', '#92400E');
+          drawLimasanRoof(ps.x - 0.08, ps.y - 0.08, 2.76, 2.16, 22, 14, '#0F766E', 0.28);
+          drawRightWallQuad(ps.x, ps.y, 2.6, 2.0, 0.1, 0.9, 4, 14, '#D9532F', '#7C2D12');
+          const lp = gridToWorld(ps.x + 1.3, ps.y + 1.0, 42);
+          drawWorldLabel(lp.x, lp.y, ps.label, 'rgba(15,118,110,0.92)', '#FFFFFF', '#FACC15');
+          recordBuildingHitbox({ id: 'pasar', type: 'pasar', name: ps.label, x: ps.x, y: ps.y, isPublic: true }, ps.x, ps.y, 2.6, 2.0, 36);
+        } else if (item.kind === 'lighthouse') {
+          const lh = item.data;
+          drawIsoBox(lh.x, lh.y, 1.0, 1.0, 0, 22, '#FFFFFF', '#F8FAFC', '#E2E8F0', '#64748B');
+          drawIsoBox(lh.x + 0.1, lh.y + 0.1, 0.8, 0.8, 22, 18, '#DC2626', '#EF4444', '#B91C1C', '#7F1D1D');
+          drawIsoBox(lh.x + 0.18, lh.y + 0.18, 0.64, 0.64, 40, 12, '#FACC15', '#FEF08A', '#FDE047', '#A16207');
+          const lp = gridToWorld(lh.x + 0.5, lh.y + 0.5, 58);
+          drawWorldLabel(lp.x, lp.y, lh.label, 'rgba(185,28,28,0.9)', '#FFFFFF', '#FACC15');
+        } else if (item.kind === 'palm') {
+          const pm = item.data;
+          const pp = gridToWorld(pm.x, pm.y, 0);
+          const sway = Math.sin((animTime || 0) * 2 + pm.x) * 2.2;
+          ctx.strokeStyle = '#92400E'; ctx.lineWidth = 3.5;
+          ctx.beginPath(); ctx.moveTo(pp.x, pp.y); ctx.quadraticCurveTo(pp.x + 3, pp.y - 12, pp.x + sway, pp.y - 24); ctx.stroke();
+          ctx.strokeStyle = '#15803D'; ctx.lineWidth = 2.6;
+          [[-12, 4], [-10, -5], [0, -9], [10, -5], [12, 4]].forEach(([dx, dy]) => {
+            ctx.beginPath(); ctx.moveTo(pp.x + sway, pp.y - 24); ctx.quadraticCurveTo(pp.x + sway + dx * 0.6, pp.y - 28 + dy * 0.4, pp.x + sway + dx, pp.y - 22 + dy); ctx.stroke();
+          });
         } else if (item.kind === 'perumahan') {
           const ph = item.data;
-          drawIsoBox(ph.x, ph.y, 1.3, 1.3, 0, 18, '#F8FAFC', '#FFFDF7', '#E2E8F0', '#94A3B8');
-          drawLimasanRoof(ph.x - 0.05, ph.y - 0.05, 1.4, 1.4, 18, 12, ph.roof, 0.35);
+          // Detailed Indonesian House: Yard + Main House + Porch + Windows + Door + Limasan Roof
+          drawIsoDiamond(ph.x - 0.1, ph.y - 0.1, 1.5, 1.5, '#BBF7D0', '#86EFAC', 0.8);
+          drawIsoBox(ph.x, ph.y, 1.3, 1.3, 0, 18, '#F8FAFC', '#FFFDF7', '#E2E8F0', '#64748B');
+          drawRightWallQuad(ph.x, ph.y, 1.3, 1.3, 0.15, 0.42, 6, 13, night ? '#FDE68A' : '#BAE6FD', '#475569');
+          drawRightWallQuad(ph.x, ph.y, 1.3, 1.3, 0.58, 0.82, 2, 13, '#7C2D12', '#451A03');
+          drawLimasanRoof(ph.x - 0.08, ph.y - 0.08, 1.46, 1.46, 18, 12, ph.roof, 0.35);
         } else if (item.kind === 'futsal') {
           const ft = item.data;
           drawIsoDiamond(ft.x, ft.y, 1.8, 1.3, '#16A34A', '#FFFFFF', 1.8);
