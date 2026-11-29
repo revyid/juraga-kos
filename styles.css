@@ -295,3 +295,22 @@ html, body {
 .sp-title { font-size: 0.9rem; font-weight: 700; color: #1e293b; line-height: 1.25; }
 .sp-desc { font-size: 0.78rem; color: #475569; margin: 3px 0 0; line-height: 1.4; }
 .sp-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* Floating Cash Inflow Notification Pill */
+#cash-float-wrap {
+  position: fixed; top: 62px; left: 50%; transform: translateX(-50%); z-index: 160;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; pointer-events: none;
+}
+.cash-float {
+  background: #15803d; color: #ffffff; font-size: 0.78rem; font-weight: 800;
+  padding: 4px 11px; border-radius: 999px; box-shadow: 0 4px 12px rgba(21, 128, 61, 0.35);
+  font-variant-numeric: tabular-nums;
+  animation: cashPop 1.65s ease-out forwards;
+}
+.cash-float.neg { background: #dc2626; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.35); }
+@keyframes cashPop {
+  0% { opacity: 0; transform: translateY(8px) scale(0.92); }
+  18% { opacity: 1; transform: translateY(0px) scale(1); }
+  80% { opacity: 1; transform: translateY(-10px) scale(1); }
+  100% { opacity: 0; transform: translateY(-20px) scale(0.96); }
+}

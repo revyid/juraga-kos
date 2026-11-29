@@ -22,6 +22,16 @@
     setTimeout(() => { el.remove(); }, 3200);
   }
 
+  function notifyCash(amount, label = '') {
+    const wrap = $('cash-float-wrap');
+    if (!wrap || !amount) return;
+    const el = document.createElement('div');
+    el.className = 'cash-float' + (amount < 0 ? ' neg' : '');
+    el.textContent = `${amount > 0 ? '+' : ''}${fmtRp(amount)}${label ? ' · ' + label : ''}`;
+    wrap.appendChild(el);
+    setTimeout(() => { el.remove(); }, 1680);
+  }
+
   // Side-Cutaway 2.5D Room Interior Renderer (Front/Side View — Cozy Indonesian Boarding House Room!)
   function renderRoomInteriorSVG(room, resident) {
     const tier = global.JKData.ROOM_TIERS.find(t => t.id === room.tier) || global.JKData.ROOM_TIERS[0];
@@ -663,7 +673,20 @@
       if (!this.G) return;
       const simDt = dt * (this.G.speed || 0);
       if (simDt > 0) {
+        const prevH = Math.floor(this.G.hour);
         this.G.hour += simDt * 0.165;
+        const currH = Math.floor(this.G.hour);
+        if (currH > prevH) {
+          const b = this.calcMonthlyBreakdown();
+          const hourlyNet = Math.round((b.net / 4) / 24);
+          if (hourlyNet !== 0) {
+            this.G.cash += hourlyNet;
+            const cEl = $('hud-cash');
+            if (cEl) cEl.textContent = fmtRp(this.G.cash);
+            notifyCash(hourlyNet, hourlyNet > 0 ? 'Sewa & Usaha' : 'Utilitas');
+            if (hourlyNet > 0 && currH % 3 === 0) global.JKAudio.sfx('coin');
+          }
+        }
         if (this.G.hour >= 24) { this.G.hour -= 24; this.onNewDay(); }
         const tod = this.G.hour < 11 ? 'pagi' : this.G.hour < 15.5 ? 'siang' : this.G.hour < 18.5 ? 'sore' : 'malam';
         global.JKAudio.setMood(tod, this.G.weather);
@@ -739,14 +762,12 @@
 
     settleDailyIncome() {
       const b = this.calcMonthlyBreakdown();
-      // Daily income = 1/4 of weekly cycle (so players see meaningful daily cashflow every in-game day!)
       const dailyNet = Math.round(b.net / 4);
-      this.G.cash += dailyNet;
       this.G.lastLedger = { day: this.G.day, ...b, dailyNet };
       this.G.stats.monthsPassed = (this.G.stats.monthsPassed || 0) + 1;
       if (dailyNet !== 0) {
         global.JKAudio.sfx(dailyNet > 0 ? 'coin' : 'warn');
-        toast(`Setoran Harian (Hari ${this.G.day}): ${dailyNet >= 0 ? '+' : ''}${fmtRp(dailyNet)}`, dailyNet >= 0 ? 'ok' : 'err');
+        toast(`Ringkasan Hari ${this.G.day}: arus kas ${dailyNet >= 0 ? '+' : ''}${fmtRp(dailyNet)} masuk bertahap tiap jam.`, dailyNet >= 0 ? 'ok' : 'err');
       }
     },
 
@@ -1131,9 +1152,53 @@
           </div>
           <span class="room-status occ">${b.isPublic ? 'Fasilitas Umum' : 'Aktif'}</span>
         </div>
-        ${def && def.monthlyNet ? `<div style="font-size:0.84rem;font-weight:700;color:${def.monthlyNet > 0 ? '#15803d' : '#b45309'}">Dampak Kas per Siklus: ${fmtRp(def.monthlyNet)} · Mood ${def.moodBonus >= 0 ? '+' : ''}${def.moodBonus}</div>` : ''}
+        ${def && def.monthlyNet ? `<div style="font-size:0.84rem;font-weight:700;color:${def.monthlyNet > 0 ? '#15803d' : '#b45309'};margin-bottom:12px">Dampak Kas per Siklus: ${fmtRp(def.monthlyNet)} · Mood ${def.moodBonus >= 0 ? '+' : ''}${def.moodBonus}</div>` : ''}
+        ${!b.isPublic ? (() => {
+          const mgMap = {
+            laundry:      { engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Bantu sortir & serahkan cucian penghuni tepat waktu untuk bonus omzet!' },
+            warkop:       { engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & mie warga dengan cepat untuk tip ekstra!' },
+            minimarket:   { engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Bantu antrean belanja malam penghuni kos & tetangga.' },
+            parkir_motor: { engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Atur barisan motor penghuni sebelum hujan turun.' },
+            pos_satpam:   { engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Periksa titik rawan sekitar gerbang kos bersama satpam.' },
+            taman_gazebo: { engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing kesayangan warga yang sembunyi di taman.' }
+          };
+          const fm = mgMap[b.type];
+          if (!fm) return '';
+          const cdKey = `fac_${b.type}_day`;
+          const usedToday = this.G.stats && this.G.stats[cdKey] === this.G.day;
+          return usedToday
+            ? `<div style="font-size:0.8rem;color:#64748b;background:#f1f5f9;padding:8px 10px;border-radius:10px">Mini-game shift ${title} hari ini sudah dimainkan. Tersedia lagi besok (Hari ${this.G.day + 1}).</div>`
+            : `<button type="button" class="btn btn-primary btn-full" id="btn-fac-mg">Mainkan Mini-Game: ${fm.title} (+Bonus Kas)</button>`;
+        })() : ''}
       `;
       this.openModal(`Interior ${title}`, html);
+
+      const fmgBtn = $('btn-fac-mg');
+      if (fmgBtn) {
+        fmgBtn.addEventListener('click', () => {
+          const mgMap = {
+            laundry:      { id: 'fac_laundry', engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Sortir & serahkan pesanan laundry penghuni tepat waktu!' },
+            warkop:       { id: 'fac_warkop', engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & makanan warga dengan cepat!' },
+            minimarket:   { id: 'fac_mini', engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Layani antrean belanja warga sekitar!' },
+            parkir_motor: { id: 'fac_parkir', engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Tata motor penghuni agar rapi dan tidak menghalangi gerbang!' },
+            pos_satpam:   { id: 'fac_satpam', engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Cek titik rawan di sekitar kawasan kos!' },
+            taman_gazebo: { id: 'fac_taman', engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing oren yang bersembunyi di sekitar taman!' }
+          };
+          const ev = mgMap[b.type];
+          if (!ev) return;
+          this.closeModal();
+          this.G.stats[`fac_${b.type}_day`] = this.G.day;
+          global.JKMinigames.open(ev, (res) => {
+            const bonus = (res.cashDelta || 150000);
+            this.G.cash += bonus; this.G.rep += (res.repDelta || 10);
+            this.G.stats.minigamesWon = (this.G.stats.minigamesWon || 0) + 1;
+            global.JKAudio.sfx('success');
+            notifyCash(bonus, title);
+            toast(`Grade ${res.grade} di ${title}! Bonus ${fmtRp(bonus)}.`, 'ok');
+            this.updateHud(); this.saveGame(false);
+          });
+        });
+      }
     },
 
     openKavlingBuyModal(kv) {
@@ -1572,7 +1637,9 @@
           <div class="ledger-row"><span>Langganan internet Wi-Fi</span><strong style="color:#c23535">-${fmtRp(b.wifiOut)}</strong></div>
           <div class="ledger-row"><span>Retribusi sampah &amp; iuran RT</span><strong style="color:#c23535">-${fmtRp(b.rtOut)}</strong></div>
           <div class="ledger-row"><span>Perawatan taman &amp; keamanan</span><strong style="color:#c23535">-${fmtRp(b.maintOut)}</strong></div>
-          <div class="ledger-row total"><span>Estimasi laba bersih per siklus</span><span class="tabular" style="color:${b.net >= 0 ? '#1f8a5b' : '#c23535'}">${fmtRp(b.net)}</span></div>
+          <div class="ledger-row total"><span>Laba bersih per siklus (4 hari)</span><span class="tabular" style="color:${b.net >= 0 ? '#1f8a5b' : '#c23535'}">${fmtRp(b.net)}</span></div>
+          <div class="ledger-row"><span>Masuk otomatis ke Kas tiap jam in-game</span><strong style="color:${b.net >= 0 ? '#1f8a5b' : '#c23535'}">${b.net >= 0 ? '+' : ''}${fmtRp(Math.round((b.net / 4) / 24))}/jam</strong></div>
+          <div class="ledger-row"><span>Saldo Kas saat ini</span><strong style="color:#1e293b">${fmtRp(this.G.cash)}</strong></div>
         `;
         this.openModal('Buku Kas & Utilitas Riil', html);
       } else if (panel === 'multiplayer') {
