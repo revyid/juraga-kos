@@ -89,6 +89,15 @@
     };
   }
 
+  function gridToWorld(gx, gy, z) {
+    const p = isoToWorld(gx, gy);
+    return { x: p.x, y: p.y - (z || 0) };
+  }
+
+  function shadeColor(hex, pct) {
+    return shadeHex(hex, pct);
+  }
+
   function worldToScreen(wx, wy) {
     return {
       x: wx * cam.zoom + cam.x,
@@ -932,15 +941,7 @@
     drawWorldLabel(topP.x, topP.y, opts.label || 'KOS UTAMA', opts.isNeighbor ? 'rgba(15,118,110,0.92)' : 'rgba(180,83,9,0.94)', '#FFFFFF', opts.onlineDot ? '#22C55E' : '#FACC15');
 
     if (opts.buildingRef) {
-      const hitTop = gridToWorld(gx + w * 0.5, gy + h * 0.5, zRoof);
-      const hitBot = gridToWorld(gx + w * 0.5, gy + h * 0.5, 0);
-      buildingHitboxes.push({
-        building: opts.buildingRef,
-        x: Math.min(hitTop.x, hitBot.x) - 52,
-        y: hitTop.y - 16,
-        w: 104,
-        h: Math.abs(hitBot.y - hitTop.y) + 46
-      });
+      recordBuildingHitbox(opts.buildingRef, gx, gy, w, h, zRoof + 12);
     }
   }
 
@@ -1940,10 +1941,7 @@
           drawIsoDiamond(kv.x, kv.y, 1.15, 1.15, '#D6C7A9', '#A16207', 1.6);
           const kp = gridToWorld(kv.x + 0.58, kv.y + 0.58, 12);
           drawWorldLabel(kp.x, kp.y, kv.label, '#FACC15', '#422006', '#EA580C');
-          buildingHitboxes.push({
-            building: { id: kv.id, type: kv.type, x: kv.x, y: kv.y, isKavlingForSale: true },
-            x: kp.x - 48, y: kp.y - 16, w: 96, h: 36
-          });
+          recordBuildingHitbox({ id: kv.id, type: kv.type, x: kv.x, y: kv.y, isKavlingForSale: true }, kv.x, kv.y, 1.15, 1.15, 22);
         } else if (item.kind === 'perumahan') {
           const ph = item.data;
           drawIsoBox(ph.x, ph.y, 1.3, 1.3, 0, 18, '#F8FAFC', '#FFFDF7', '#E2E8F0', '#94A3B8');
