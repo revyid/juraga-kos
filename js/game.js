@@ -187,6 +187,7 @@
     placingType: 'taman_gazebo',
     selectedFloor: 1,
     selectedRoomId: 'r_101',
+    kosTab: 'denah',
     rafId: null,
     lastFrame: 0,
     saveTimer: 0,
@@ -1068,91 +1069,135 @@
         const fx = global.JKData.evaluateLayoutEffects(this.G.buildings, this.G.weather);
         const tierIdx = global.JKData.ROOM_TIERS.findIndex(t => t.id === selRoom.tier);
         const nextTier = global.JKData.ROOM_TIERS[tierIdx + 1] || null;
+        const tab = this.kosTab || 'denah';
+
+        let tabContent = '';
+        if (tab === 'denah') {
+          tabContent = `
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+              <div class="floor-tabs" style="margin:0">
+                ${Array.from({ length: this.G.floors }, (_, i) => i + 1).map(f => `
+                  <button type="button" class="btn btn-sm ${f === this.selectedFloor ? 'btn-primary' : 'btn-soft'} btn-floor-tab" data-f="${f}">Lantai ${f}</button>
+                `).join('')}
+              </div>
+              <button type="button" class="btn btn-amber btn-sm" id="btn-add-floor">+ Lantai ${this.G.floors + 1} (${fmtRp(floorCost)})</button>
+            </div>
+            <p style="font-size:0.8rem;color:#64748b;margin:0 0 10px">Tap kamar mana saja untuk membuka interior &amp; upgrade perabotannya.</p>
+            <div class="room-grid">
+              ${floorRooms.map(rm => {
+                const res = this.G.residents.find(x => x.id === rm.residentId);
+                const rent = global.JKData.calcRoomRent(rm, this.G.district);
+                return `
+                  <button type="button" class="room-card ${rm.id === selRoom.id ? 'selected' : ''}" data-rid="${rm.id}">
+                    <div class="room-card-top">
+                      <span class="room-no">Kamar ${rm.roomNo} (${rm.tier})</span>
+                      <span class="room-status ${res ? 'occ' : 'empty'}">${res ? res.name.split(' ')[0] : 'Kosong'}</span>
+                    </div>
+                    ${renderRoomInteriorSVG(rm, res)}
+                    <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#64748b;margin-top:6px">
+                      <span>Sewa: <strong style="color:#15803d">${fmtRp(rent)}</strong></span>
+                      <span>Bersih: ${rm.cleanliness}%</span>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          `;
+        } else if (tab === 'interior') {
+          tabContent = `
+            <div class="floor-tabs">
+              ${this.G.rooms.map(rm => `
+                <button type="button" class="btn btn-sm ${rm.id === selRoom.id ? 'btn-primary' : 'btn-soft'} btn-pick-rm" data-rid="${rm.id}">Kamar ${rm.roomNo}</button>
+              `).join('')}
+            </div>
+            <div class="room-inspector" style="margin-bottom:0">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:6px">
+                <strong>Kamar ${selRoom.roomNo} · Kelas ${selRoom.tier.toUpperCase()} (${fmtRp(selRent)}/siklus)</strong>
+                <div style="display:flex;gap:6px">
+                  <button type="button" class="btn btn-soft btn-sm" id="btn-clean-room">Bersihkan (50rb)</button>
+                  ${nextTier ? `<button type="button" class="btn btn-teal btn-sm" id="btn-up-tier">Naik ke ${nextTier.name} (${fmtRp(nextTier.upgradeCost)})</button>` : '<span class="room-status occ">Kelas Maksimal</span>'}
+                </div>
+              </div>
+              <div class="room-inspect-grid">
+                <div>${renderRoomInteriorSVG(selRoom, selRes)}</div>
+                <div>
+                  ${selRes ? `
+                    <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+                      ${global.JKAvatar.renderAvatarSVG(selRes.avatar, selRes.mood >= 70 ? 'senang' : 'serius', 44)}
+                      <div>
+                        <strong>${selRes.name}</strong>
+                        <div style="font-size:0.76rem;color:#64748b">${selRes.role} asal ${selRes.hometown || 'Indonesia'} · Mood ${selRes.mood}%</div>
+                      </div>
+                    </div>
+                  ` : `<div style="font-size:0.82rem;color:#a16207;font-weight:600;margin-bottom:10px">Kamar ${selRoom.roomNo} kosong. Buka tab Penghuni untuk terima penyewa.</div>`}
+                  <div style="font-size:0.78rem;font-weight:700;color:#334155">Upgrade Perabotan Kamar ${selRoom.roomNo}:</div>
+                  <div class="upgrade-chips">
+                    ${Object.values(global.JKData.ROOM_UPGRADES).map(u => {
+                      const owned = Boolean(selRoom.upgrades?.[u.id]);
+                      return `<button type="button" class="btn btn-sm ${owned ? 'btn-teal' : 'btn-soft'} btn-room-up" data-uk="${u.id}" ${owned ? 'disabled' : ''}>
+                        ${owned ? `${u.name} ✓` : `+ ${u.name} (${fmtRp(u.cost)})`}
+                      </button>`;
+                    }).join('')}
+                  </div>
+                </div>
+              </div>
+            </div>
+          `;
+        } else {
+          tabContent = `
+            <div class="list-card" style="background:#fef3c7;border-color:#eab308;margin-bottom:12px">
+              <div>
+                <strong>Pengaruh Lingkungan: ${fx.totalMood >= 0 ? '+' : ''}${fx.totalMood} Mood · DTK ${this.G.dtk}/100</strong>
+                <small>${this.G.residents.length}/${this.G.rooms.length} kamar terisi · ${this.G.applicants.length} pelamar menunggu</small>
+              </div>
+            </div>
+            <h3 style="margin:0 0 8px;font-size:0.88rem">Penghuni Aktif (${this.G.residents.length})</h3>
+            ${this.G.residents.length === 0 ? '<p style="font-size:0.82rem;color:#64748b;margin:0 0 12px">Belum ada penghuni. Terima pelamar di bawah ini.</p>' : this.G.residents.map(r => {
+              const rm = this.G.rooms.find(x => x.residentId === r.id);
+              return `<div class="list-card">
+                <div style="display:flex;align-items:center;gap:10px">
+                  ${global.JKAvatar.renderAvatarSVG(r.avatar, r.mood >= 70 ? 'senang' : 'serius', 38)}
+                  <div>
+                    <strong>${r.name} · Kamar ${rm ? rm.roomNo : '-'}</strong>
+                    <small>${r.role} · Mood ${r.mood}% · ${r.trait}</small>
+                  </div>
+                </div>
+                ${rm ? `<button type="button" class="btn btn-soft btn-sm btn-go-room" data-rid="${rm.id}">Lihat Kamar</button>` : ''}
+              </div>`;
+            }).join('')}
+            <h3 style="margin:14px 0 8px;font-size:0.88rem">Pelamar Masuk (${this.G.applicants.length})</h3>
+            ${this.G.applicants.map((ap, i) => `
+              <div class="list-card">
+                <div style="display:flex;align-items:center;gap:10px">
+                  ${global.JKAvatar.renderAvatarSVG(ap.avatar, 'senang', 38)}
+                  <div>
+                    <strong>${ap.name} (${ap.role})</strong>
+                    <small>Asal ${ap.hometown || 'Bandung'} · ${ap.trait}</small>
+                  </div>
+                </div>
+                <button type="button" class="btn btn-primary btn-sm btn-accept-ap" data-idx="${i}">Terima</button>
+              </div>
+            `).join('')}
+          `;
+        }
 
         const html = `
-          <div class="list-card" style="background:#fef4e3;border-color:#d98218">
-            <div>
-              <strong>Dampak Tata Letak Kota: ${fx.totalMood >= 0 ? '+' : ''}${fx.totalMood} Mood · DTK ${this.G.dtk}/100</strong>
-              <small>${fx.details.slice(0, 2).map(d => `${d.label} (${d.effect})`).join(' · ') || 'Bangun Taman/Warkop dekat kos di Tata Kota!'}</small>
-            </div>
-            <button type="button" class="btn btn-amber btn-sm" id="btn-add-floor">+ Lantai ${this.G.floors + 1} (${fmtRp(floorCost)})</button>
+          <div class="tab-row" style="grid-template-columns:repeat(3,1fr);margin-bottom:14px">
+            <button type="button" class="tab-btn ${tab === 'denah' ? 'active' : ''}" data-ktab="denah">Denah Kamar</button>
+            <button type="button" class="tab-btn ${tab === 'interior' ? 'active' : ''}" data-ktab="interior">Interior &amp; Upgrade</button>
+            <button type="button" class="tab-btn ${tab === 'penghuni' ? 'active' : ''}" data-ktab="penghuni">Penghuni (${this.G.residents.length})</button>
           </div>
-
-          <div class="floor-tabs">
-            ${Array.from({ length: this.G.floors }, (_, i) => i + 1).map(f => `
-              <button type="button" class="btn btn-sm ${f === this.selectedFloor ? 'btn-primary' : 'btn-soft'} btn-floor-tab" data-f="${f}">Lantai ${f}</button>
-            `).join('')}
-          </div>
-
-          <div class="room-grid">
-            ${floorRooms.map(rm => {
-              const res = this.G.residents.find(x => x.id === rm.residentId);
-              const rent = global.JKData.calcRoomRent(rm, this.G.district);
-              return `
-                <button type="button" class="room-card ${rm.id === selRoom.id ? 'selected' : ''}" data-rid="${rm.id}">
-                  <div class="room-card-top">
-                    <span class="room-no">Kamar ${rm.roomNo} (${rm.tier})</span>
-                    <span class="room-status ${res ? 'occ' : 'empty'}">${res ? res.name.split(' ')[0] : 'Kosong'}</span>
-                  </div>
-                  ${renderRoomInteriorSVG(rm, res)}
-                  <div style="display:flex;justify-content:space-between;font-size:0.75rem;color:#6b6159;margin-top:6px">
-                    <span>Sewa: <strong style="color:#1f8a5b">${fmtRp(rent)}</strong></span>
-                    <span>Bersih: ${rm.cleanliness}%</span>
-                  </div>
-                </button>
-              `;
-            }).join('')}
-          </div>
-
-          <!-- Individual Room Interior Inspector & Upgrade Panel -->
-          <div class="room-inspector">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;flex-wrap:wrap;gap:8px">
-              <strong>Inspeksi &amp; Upgrade Kamar ${selRoom.roomNo} (Kelas ${selRoom.tier.toUpperCase()} · Sewa ${fmtRp(selRent)})</strong>
-              <div style="display:flex;gap:6px">
-                <button type="button" class="btn btn-soft btn-sm" id="btn-clean-room">Bersihkan (Rp 50rb)</button>
-                ${nextTier ? `<button type="button" class="btn btn-teal btn-sm" id="btn-up-tier">Naik ke ${nextTier.name} (${fmtRp(nextTier.upgradeCost)})</button>` : '<span class="room-status occ">Kelas Maksimal</span>'}
-              </div>
-            </div>
-            <div class="room-inspect-grid">
-              <div>${renderRoomInteriorSVG(selRoom, selRes)}</div>
-              <div>
-                ${selRes ? `
-                  <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px">
-                    ${global.JKAvatar.renderAvatarSVG(selRes.avatar, selRes.mood >= 70 ? 'senang' : 'serius', 44)}
-                    <div>
-                      <strong>${selRes.name}</strong>
-                      <div style="font-size:0.78rem;color:#6b6159">${selRes.role} asal ${selRes.hometown || 'Indonesia'} · Mood ${selRes.mood}% · ${selRes.trait}</div>
-                    </div>
-                  </div>
-                ` : '<div style="font-size:0.84rem;color:#9c590a;font-weight:600;margin-bottom:8px">Kamar ini masih kosong. Pilih pelamar di bawah untuk langsung masuk ke Kamar ' + selRoom.roomNo + '.</div>'}
-                <div style="font-size:0.78rem;font-weight:700;color:#4a423d">Upgrade Perabotan Kamar ${selRoom.roomNo}:</div>
-                <div class="upgrade-chips">
-                  ${Object.values(global.JKData.ROOM_UPGRADES).map(u => {
-                    const owned = Boolean(selRoom.upgrades?.[u.id]);
-                    return `<button type="button" class="btn btn-sm ${owned ? 'btn-teal' : 'btn-soft'} btn-room-up" data-uk="${u.id}" ${owned ? 'disabled' : ''}>
-                      ${owned ? `${u.name} (Terpasang)` : `+ ${u.name} (${fmtRp(u.cost)})`}
-                    </button>`;
-                  }).join('')}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <h3 style="margin:12px 0 8px;font-size:0.92rem">Pelamar Unik Tersedia (${this.G.applicants.length})</h3>
-          ${this.G.applicants.map((ap, i) => `
-            <div class="list-card">
-              <div style="display:flex;align-items:center;gap:10px">
-                ${global.JKAvatar.renderAvatarSVG(ap.avatar, 'senang', 42)}
-                <div>
-                  <strong>${ap.name} (${ap.role})</strong>
-                  <small>Asal ${ap.hometown || 'Bandung'} · ${ap.trait} · Minat: ${ap.preferredTier}</small>
-                </div>
-              </div>
-              <button type="button" class="btn btn-primary btn-sm btn-accept-ap" data-idx="${i}">Masuk ${selRes ? 'Kamar Kosong' : 'Kamar ' + selRoom.roomNo}</button>
-            </div>
-          `).join('')}
+          ${tabContent}
         `;
-        this.openModal('Denah Kamar, Interior & Penghuni', html);
+        this.openModal('Kelola Gedung Kos', html);
+
+        document.querySelectorAll('[data-ktab]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.kosTab = btn.dataset.ktab;
+            global.JKAudio.sfx('click');
+            this.openPanel('kos');
+          });
+        });
 
         document.querySelectorAll('.btn-floor-tab').forEach(btn => {
           btn.addEventListener('click', () => {
@@ -1166,6 +1211,15 @@
         document.querySelectorAll('.room-card').forEach(btn => {
           btn.addEventListener('click', () => {
             this.selectedRoomId = btn.dataset.rid;
+            this.kosTab = 'interior';
+            global.JKAudio.sfx('click'); this.openPanel('kos');
+          });
+        });
+
+        document.querySelectorAll('.btn-pick-rm, .btn-go-room').forEach(btn => {
+          btn.addEventListener('click', () => {
+            this.selectedRoomId = btn.dataset.rid;
+            this.kosTab = 'interior';
             global.JKAudio.sfx('click'); this.openPanel('kos');
           });
         });
@@ -1173,13 +1227,10 @@
         const addFloorBtn = $('btn-add-floor');
         if (addFloorBtn) addFloorBtn.addEventListener('click', () => {
           if (this.G.cash < floorCost) { toast('Kas belum cukup untuk bangun lantai baru.', 'err'); return; }
-          this.G.cash -= floorCost;
-          this.G.floors += 1;
+          this.G.cash -= floorCost; this.G.floors += 1;
           this.G.rooms.push(...global.JKData.createFloorRooms(this.G.floors));
-          this.selectedFloor = this.G.floors;
-          this.selectedRoomId = `r_${this.G.floors}01`;
-          this.G.rep += 18;
-          global.JKAudio.sfx('build');
+          this.selectedFloor = this.G.floors; this.selectedRoomId = `r_${this.G.floors}01`;
+          this.G.rep += 18; global.JKAudio.sfx('build');
           toast(`Lantai ${this.G.floors} (+4 kamar baru) selesai dibangun!`, 'ok');
           this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
         });
@@ -1188,7 +1239,7 @@
         if (cleanBtn) cleanBtn.addEventListener('click', () => {
           if (this.G.cash < 50000) { toast('Kas kurang dari Rp 50.000.', 'err'); return; }
           this.G.cash -= 50000; selRoom.cleanliness = 100;
-          global.JKAudio.sfx('success'); toast(`Kamar ${selRoom.roomNo} bersih mengkilap (100%)!`, 'ok');
+          global.JKAudio.sfx('success'); toast(`Kamar ${selRoom.roomNo} bersih (100%)!`, 'ok');
           this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
         });
 
@@ -1205,11 +1256,9 @@
             const u = global.JKData.ROOM_UPGRADES[btn.dataset.uk];
             if (!u || selRoom.upgrades[u.id]) return;
             if (this.G.cash < u.cost) { toast(`Butuh ${fmtRp(u.cost)} untuk pasang ${u.name}.`, 'err'); return; }
-            this.G.cash -= u.cost;
-            selRoom.upgrades[u.id] = true;
-            this.G.rep += 6;
+            this.G.cash -= u.cost; selRoom.upgrades[u.id] = true; this.G.rep += 6;
             global.JKAudio.sfx('build');
-            toast(`${u.name} terpasang di Kamar ${selRoom.roomNo}! Interior & sewa meningkat.`, 'ok');
+            toast(`${u.name} terpasang di Kamar ${selRoom.roomNo}!`, 'ok');
             this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
           });
         });
@@ -1218,20 +1267,16 @@
           btn.addEventListener('click', () => {
             const targetRoom = !selRoom.residentId ? selRoom : this.G.rooms.find(r => !r.residentId);
             if (!targetRoom) { toast('Semua kamar penuh! Tambah lantai baru dulu.', 'err'); return; }
-            const idx = Number(btn.dataset.idx);
-            const ap = this.G.applicants.splice(idx, 1)[0];
+            const ap = this.G.applicants.splice(Number(btn.dataset.idx), 1)[0];
             if (!ap) return;
-            ap.roomId = targetRoom.id;
-            targetRoom.residentId = ap.id;
+            ap.roomId = targetRoom.id; targetRoom.residentId = ap.id;
             this.G.residents.push(ap);
             const dp = Math.round(global.JKData.calcRoomRent(targetRoom, this.G.district) * 0.5);
             this.G.cash += dp; this.G.rep += 6;
-            // Immediately replenish a brand new unique applicant
             const used = this.getUsedNamesSet();
             this.G.applicants.push(global.JKData.createApplicant(this.G.district, used));
             this.G.usedNames = Array.from(used);
-            global.JKNpcAI.syncResidents(this.G);
-            global.JKAudio.sfx('coin');
+            global.JKNpcAI.syncResidents(this.G); global.JKAudio.sfx('coin');
             toast(`${ap.name} masuk Kamar ${targetRoom.roomNo} (+DP ${fmtRp(dp)})!`, 'ok');
             this.recalcMetrics(); this.updateHud(); this.openPanel('kos');
           });
