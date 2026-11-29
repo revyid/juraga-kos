@@ -178,60 +178,111 @@ function drawPublicBuildings(isNight) {
 }
 
 /* MODERN TROPICAL-URBAN HERO BOARDING HOUSE (Kost Minimalis Eksklusif) */
+const WALL_PALETTES = {
+  ivory:      { top:'#F8FAFC', front:'#F8F5F0', side:'#E2DDD4', nightF:'#94A3B8', nightS:'#64748B' },
+  concrete:   { top:'#E2E8F0', front:'#CBD5E1', side:'#94A3B8', nightF:'#64748B', nightS:'#475569' },
+  terracotta: { top:'#FDE8DF', front:'#E8A68C', side:'#CC866B', nightF:'#9E6A58', nightS:'#7E5243' },
+  sage:       { top:'#E6F2EC', front:'#CBE0D5', side:'#AFC9BC', nightF:'#6B8578', nightS:'#526B5F' },
+  nordic:     { top:'#E5F0FA', front:'#C7DCF0', side:'#A8C4DF', nightF:'#5F7994', nightS:'#486078' },
+  cream:      { top:'#FEF9E7', front:'#F5E8C7', side:'#DFCFA8', nightF:'#968B73', nightS:'#786E5A' }
+};
+const ROOF_PALETTES = {
+  terracotta: { top:'#334155', front:'#C8562E', side:'#9B3D1C' },
+  slate:      { top:'#1E293B', front:'#475569', side:'#334155' },
+  emerald:    { top:'#14532D', front:'#1E754D', side:'#155D3B' },
+  navy:       { top:'#172554', front:'#1D4ED8', side:'#1E3A8A' },
+  teak:       { top:'#451A03', front:'#92400E', side:'#78350F' },
+  maroon:     { top:'#4C0519', front:'#9F1239', side:'#881337' }
+};
+
 function drawHeroBuilding(isNight) {
-  const bx = -2.2, by = -1.8, bw = 4.2, bd = 2.2, flH = 1.55, maxFl = G.unlockedFloors;
-  // Clean urban paved apron + subtle border
+  const bx = -2.2, by = -1.8, bw = 4.2, bd = 2.2, flH = 1.5, maxFl = G.unlockedFloors;
+  const wp = WALL_PALETTES[G.custom?.wall || 'ivory'] || WALL_PALETTES.ivory;
+  const rp = ROOF_PALETTES[G.custom?.roof || 'terracotta'] || ROOF_PALETTES.terracotta;
+  const balStyle = G.custom?.balcony || 'glass';
+  const roofFeat = G.custom?.rooftop || 'toren';
+
   drawIsoBox(-2.65, -2.15, 0.01, 4.9, 4.4, 0.05, '#E2E8F0', '#CBD5E1', '#94A3B8', 'rgba(30,41,59,0.2)');
   drawIsoBox(bx - 0.06, by - 0.06, 0.05, bw + 0.12, bd + 0.36, 0.2, '#475569', '#334155', '#1E293B');
 
   for (let fl = 1; fl <= maxFl; fl++) {
     const gz = 0.25 + (fl - 1) * flH, isDim = G.activeFloor > 0 && G.activeFloor !== fl;
-    ctx.save(); if (isDim) ctx.globalAlpha = 0.42;
-    // Sleek concrete slab + warm timber soffit
+    ctx.save(); if (isDim) ctx.globalAlpha = 0.4;
     drawIsoBox(bx, by, gz, bw, bd + 0.36, 0.14, '#CBD5E1', '#94A3B8', '#64748B');
-    // Warm modern ivory stucco + wood accent walls
-    drawIsoBox(bx, by, gz + 0.14, bw, bd, flH - 0.14, '#F8FAFC', isNight ? '#94A3B8' : '#F8F5F0', isNight ? '#64748B' : '#E2DDD4');
-    // Right side modern vertical glass window
+    drawIsoBox(bx, by, gz + 0.14, bw, bd, flH - 0.14, wp.top, isNight ? wp.nightF : wp.front, isNight ? wp.nightS : wp.side);
     drawIsoQuad(iso(bx + bw + 0.01, by + 0.55, gz + 0.4), iso(bx + bw + 0.01, by + 1.55, gz + 0.4), iso(bx + bw + 0.01, by + 1.55, gz + 1.2), iso(bx + bw + 0.01, by + 0.55, gz + 1.2), isNight ? '#FDE68A' : '#7DD3FC', '#334155');
 
     const floorRooms = G.rooms.filter(r => r.floor === fl), segW = bw / 3;
     for (let i = 0; i < 3; i++) {
       const r = floorRooms[i]; if (!r) continue;
       const rx = bx + i * segW, ry = by + bd, res = r.residentId ? G.residents.find(x => x.id === r.residentId) : null, isLit = isNight && !!res;
-      // Modern timber door
-      drawIsoQuad(iso(rx + 0.12, ry + 0.01, gz + 0.14), iso(rx + 0.48, ry + 0.01, gz + 0.14), iso(rx + 0.48, ry + 0.01, gz + 1.12), iso(rx + 0.12, ry + 0.01, gz + 1.12), r.type === 'kmdalam' ? '#60428A' : r.type === 'ac' ? '#1D4ED8' : '#B45309', '#334155');
-      // Large modern aluminum-framed glass window
-      drawIsoQuad(iso(rx + 0.58, ry + 0.01, gz + 0.36), iso(rx + 1.28, ry + 0.01, gz + 0.36), iso(rx + 1.28, ry + 0.01, gz + 1.16), iso(rx + 0.58, ry + 0.01, gz + 1.16), isLit ? '#FDE68A' : isNight ? '#1E293B' : '#7DD3FC', '#334155');
-      if (r.type === 'ac' || r.type === 'kmdalam') drawIsoQuad(iso(rx + 0.66, ry + 0.02, gz + 1.2), iso(rx + 1.16, ry + 0.02, gz + 1.2), iso(rx + 1.16, ry + 0.02, gz + 1.42), iso(rx + 0.66, ry + 0.02, gz + 1.42), '#FFFFFF', '#64748B');
+      drawIsoQuad(iso(rx + 0.12, ry + 0.01, gz + 0.14), iso(rx + 0.48, ry + 0.01, gz + 0.14), iso(rx + 0.48, ry + 0.01, gz + 1.1), iso(rx + 0.12, ry + 0.01, gz + 1.1), r.type === 'kmdalam' ? '#60428A' : r.type === 'ac' ? '#1D4ED8' : '#B45309', '#334155');
+      drawIsoQuad(iso(rx + 0.58, ry + 0.01, gz + 0.36), iso(rx + 1.28, ry + 0.01, gz + 0.36), iso(rx + 1.28, ry + 0.01, gz + 1.14), iso(rx + 0.58, ry + 0.01, gz + 1.14), isLit ? '#FDE68A' : isNight ? '#1E293B' : '#7DD3FC', '#334155');
+      if (r.type === 'ac' || r.type === 'kmdalam') drawIsoQuad(iso(rx + 0.66, ry + 0.02, gz + 1.18), iso(rx + 1.16, ry + 0.02, gz + 1.18), iso(rx + 1.16, ry + 0.02, gz + 1.38), iso(rx + 0.66, ry + 0.02, gz + 1.38), '#FFFFFF', '#64748B');
 
       const mid = iso(rx + segW / 2, ry + 0.1, gz + flH * 0.56);
-      hitZones.push({ x:mid.x - 24, y:mid.y - 22, w:48, h:44, type:'room', id:r.id, tooltip:`Kamar ${r.num} (${ROOM_TYPES[r.type].name}) · ${res ? res.name : 'Kosong'}${r.issue ? ' · Perbaiki!' : ''}` });
+      hitZones.push({ x:mid.x - 24, y:mid.y - 22, w:48, h:44, type:'room', id:r.id, tooltip:`Kamar ${r.num} (Lt.${fl} · ${ROOM_TYPES[r.type].name}) · ${res ? res.name : 'Kosong'}${r.issue ? ' · Perbaiki!' : ''}` });
       if (r.issue) badges.push({ x:mid.x, y:mid.y - 16, text:'!', bg:'#B83535', fg:'#FFF', pulse:true });
       else if (!res) badges.push({ x:mid.x, y:mid.y - 10, text:`K${r.num} Kosong`, bg:'#236192', fg:'#FFF', pulse:false });
       else { const vb = getRoomVibeSummary(r); if (vb.status === 'Harmonis') badges.push({ x:mid.x + 12, y:mid.y - 16, text:'+V', bg:'#1E754D', fg:'#FFF', pulse:false }); }
     }
-    // Sleek glass & dark steel balcony railing
+    // Custom Balcony Style (Glass / Steel / Timber)
     const r0 = iso(bx, by + bd + 0.34, gz + 0.14), r1 = iso(bx + bw, by + bd + 0.34, gz + 0.14);
-    const r2 = iso(bx + bw, by + bd + 0.34, gz + 0.50), r3 = iso(bx, by + bd + 0.34, gz + 0.50);
-    drawIsoQuad(r0, r1, r2, r3, 'rgba(125,211,252,0.32)', '#334155');
+    const r2 = iso(bx + bw, by + bd + 0.34, gz + 0.48), r3 = iso(bx, by + bd + 0.34, gz + 0.48);
+    if (balStyle === 'glass') drawIsoQuad(r0, r1, r2, r3, 'rgba(125,211,252,0.34)', '#334155');
+    else if (balStyle === 'timber') drawIsoQuad(r0, r1, r2, r3, 'rgba(180,83,9,0.72)', '#78350F');
+    else { ctx.strokeStyle = '#1E293B'; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(r3.x, r3.y); ctx.lineTo(r2.x, r2.y); ctx.stroke(); }
     ctx.restore();
   }
 
-  // Modern Architectural Roof Parapet + Warm Terracotta Accent Canopy + Sky Deck!
+  // Custom Roof Parapet + Rooftop Feature (Toren / Solar / Garden / Neon)
   const rz = 0.25 + maxFl * flH;
-  drawIsoBox(bx - 0.15, by - 0.15, rz, bw + 0.3, bd + 0.45, 0.24, '#334155', '#C8562E', '#9B3D1C');
+  drawIsoBox(bx - 0.15, by - 0.15, rz, bw + 0.3, bd + 0.45, 0.24, rp.top, rp.front, rp.side);
   drawIsoBox(bx + 0.2, by + 0.2, rz + 0.24, bw - 0.4, bd - 0.4, 0.12, '#CBD5E1', '#94A3B8', '#64748B');
-  // Modern rooftop utility box + blue water tank
-  const tkP = iso(bx + bw - 0.35, by + 0.35, rz + 0.45);
-  ctx.fillStyle = '#0284C7'; ctx.beginPath(); ctx.roundRect(tkP.x - 8, tkP.y - 15, 16, 15, 5); ctx.fill();
-  ctx.fillStyle = '#38BDF8'; ctx.beginPath(); ctx.ellipse(tkP.x, tkP.y - 15, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+
+  if (roofFeat === 'solar') {
+    for (let s = 0; s < 3; s++) drawIsoBox(bx + 0.4 + s * 1.15, by + 0.45, rz + 0.36, 0.9, 1.1, 0.1, '#1D4ED8', '#1E3A8A', '#172554', '#93C5FD');
+  } else if (roofFeat === 'garden') {
+    drawIsoBox(bx + 0.35, by + 0.35, rz + 0.36, bw - 0.7, bd - 0.7, 0.12, '#22C55E', '#15803D', '#166534');
+    drawUrbanTree(bx + 0.9, by + 0.9, 0.55); drawUrbanTree(bx + 3.2, by + 1.2, 0.55);
+  } else {
+    const tkP = iso(bx + bw - 0.35, by + 0.35, rz + 0.45);
+    ctx.fillStyle = '#0284C7'; ctx.beginPath(); ctx.roundRect(tkP.x - 8, tkP.y - 15, 16, 15, 5); ctx.fill();
+    ctx.fillStyle = '#38BDF8'; ctx.beginPath(); ctx.ellipse(tkP.x, tkP.y - 15, 8, 3.5, 0, 0, Math.PI * 2); ctx.fill();
+  }
 
   const signP = iso(bx + bw * 0.5, by + bd * 0.6, rz + 0.9);
-  badges.push({ x:signP.x, y:signP.y, text:G.kosName, bg:'#FFFDF9', fg:'#1F242C', border:'#C8562E', pulse:false });
-  if (maxFl < 3) {
-    const nf = maxFl + 1, lp = iso(bx + bw * 0.5, by + bd * 0.3, rz + 1.85);
-    badges.push({ x:lp.x, y:lp.y, text:`Terkunci · Lt.${nf}`, bg:'#1E293B', fg:'#FFF', pulse:false });
-    hitZones.push({ x:lp.x - 62, y:lp.y - 14, w:124, h:28, type:'floor_lock', id:nf, tooltip:`Buka Lantai ${nf} (${fmtRp(getFloorUnlockCost(nf))})` });
+  badges.push({
+    x:signP.x, y:signP.y, text:G.kosName,
+    bg: roofFeat === 'neon' && isNight ? '#0F172A' : '#FFFDF9',
+    fg: roofFeat === 'neon' && isNight ? '#38BDF8' : '#1F242C',
+    border: roofFeat === 'neon' ? '#38BDF8' : rp.front, pulse:false
+  });
+
+  // NO-LIMIT Next Floor Badge (Always expandable to Lt.2, Lt.3, Lt.4, Lt.5... ∞!)
+  const nf = maxFl + 1, lp = iso(bx + bw * 0.5, by + bd * 0.3, rz + 1.85);
+  badges.push({ x:lp.x, y:lp.y, text:`+ Tambah Lt.${nf} (${fmtRp(getFloorUnlockCost(nf))})`, bg:'#0F172A', fg:'#FFF', pulse:false });
+  hitZones.push({ x:lp.x - 84, y:lp.y - 14, w:168, h:28, type:'floor_lock', id:nf, tooltip:`Bangun Lantai ${nf} tanpa batas! (${fmtRp(getFloorUnlockCost(nf))})` });
+}
+
+/* WALKING RESIDENTS OUTSIDE THE KOS WITH CLICKABLE DIALOGUE BUBBLES! */
+function drawWalkingResidents() {
+  for (const res of G.residents) {
+    if (typeof res.wx !== 'number') {
+      res.wx = -1.8 + Math.random() * 3.6; res.wy = 1.1 + Math.random() * 1.1;
+      res.tx = -2.2 + Math.random() * 4.4; res.ty = 1.0 + Math.random() * 1.3;
+      res.wPhase = Math.random() * 6;
+    }
+    const p = iso(res.wx, res.wy, 0.06);
+    const bob = !G.settings.reduceMotion ? Math.abs(Math.sin(res.wPhase || 0)) * 2.4 : 0;
+    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 2, 7.5, 3.2, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = res.avatar.shirt || '#2563EB'; ctx.beginPath(); ctx.roundRect(p.x - 5.2, p.y - 16 - bob, 10.4, 12, 4); ctx.fill();
+    ctx.fillStyle = res.avatar.skin || '#E2AE82'; ctx.beginPath(); ctx.arc(p.x, p.y - 21 - bob, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = res.avatar.hijab || res.avatar.hair || '#231F1E'; ctx.beginPath(); ctx.arc(p.x, p.y - 23 - bob, 6.2, Math.PI, Math.PI * 2); ctx.fill();
+
+    // Subtle chat bubble indicator above resident's head so player knows they can chat!
+    badges.push({ x:p.x, y:p.y - 36, text:`${res.name.split(' ')[0]} · ...`, bg:'#FFFDF9', fg:'#1F242C', border:'#236192', pulse:false });
+    hitZones.push({ x:p.x - 28, y:p.y - 48, w:56, h:52, type:'resident_chat', id:res.id, tooltip:`Ngobrol dengan ${res.name} (${res.archetype})` });
   }
 }
 
@@ -328,6 +379,7 @@ function drawScene(dt) {
 
   drawBusinessPlot(G.plots[4], isNight); drawBusinessPlot(G.plots[0], isNight); drawBusinessPlot(G.plots[1], isNight);
   drawHeroBuilding(isNight);
+  drawWalkingResidents();
 
   [[-8.0,2.6],[-3.5,2.6],[1.0,2.6],[8.0,2.6]].forEach(([lx, ly]) => drawStreetLamp(lx, ly, isNight));
   for (const n of cityNPCs) drawCityNPC(n);

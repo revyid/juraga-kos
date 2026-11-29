@@ -75,7 +75,7 @@ function createInitialState() {
     playerId:'jk_' + Math.random().toString(36).slice(2, 10), createdAt:Date.now(), lastSavedAt:Date.now(),
     kosName:'Kos Melati Asri', city:'Yogyakarta', tier:1, unlockedFloors:1, day:1, hour:7.5, weather:'Cerah',
     money:3000000, reputation:15, styleScores:{ tegas:0, santai:2, kekeluargaan:1 },
-    rooms, facilities:[], decorOwned:[], plots:INITIAL_PLOTS.map(p => ({ ...p })),
+    rooms, facilities:[], decorOwned:[], custom:{ wall:'ivory', roof:'terracotta', balcony:'glass', rooftop:'toren' }, friends:[], plots:INITIAL_PLOTS.map(p => ({ ...p })),
     residents:[firstRes],
     applicants:[{ ...RESIDENT_POOL[1], appliedDay:1 }, { ...RESIDENT_POOL[2], appliedDay:1 }, { ...RESIDENT_POOL[3], appliedDay:1 }],
     loan:0, stockPrice:250000, stockShares:0, promoTime:0, promoCooldown:0,
@@ -124,7 +124,12 @@ function getRoomVibeSummary(room, cand = null) {
   for (const nr of nbs) { const nb = G.residents.find(r => r.id === nr.residentId); if (!nb) continue; const ev = evaluateVibe(subj, nb); tot += ev.score; details.push({ name:nb.name, roomNum:nr.num, ...ev }); }
   return { status:tot > 0 ? 'Harmonis' : tot < 0 ? 'Konflik' : 'Netral', delta:tot, details };
 }
-function getFloorUnlockCost(fl) { return fl === 2 ? 2800000 : 4600000; }
+function getFloorUnlockCost(fl) { return Math.round(2400000 * Math.pow(1.38, Math.max(0, fl - 2)) / 50000) * 50000; }
+function getTierDef(lvl) {
+  const found = TIERS.find(t => t.level === lvl);
+  if (found) return found;
+  return { level:lvl, name:`Kerajaan Kos Lv.${lvl}`, reqRes:lvl * 3, reqRep:lvl * 180, floors:lvl, unlockText:`Ekspansi tanpa batas + bonus daya tarik!` };
+}
 function getPhaseName(h) { return h < 11 ? 'Pagi' : h < 15 ? 'Siang' : h < 19 ? 'Sore' : 'Malam'; }
 function formatClock(h) { return `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`; }
 function advanceMission(type, amt = 1) {
@@ -133,33 +138,42 @@ function advanceMission(type, amt = 1) {
   if (done) showToast('Misi harian selesai! Klaim hadiah di Misi & tier.', 'good');
   dirtySave = true; updateHUD();
 }
-function checkTierUpgrade() { const n = TIERS.find(t => t.level === G.tier + 1); return !!n && G.residents.length >= n.reqRes && G.reputation >= n.reqRep; }
+function checkTierUpgrade() { const n = getTierDef(G.tier + 1); return G.residents.length >= n.reqRes && G.reputation >= n.reqRep; }
 function performTierUpgrade() {
-  const n = TIERS.find(t => t.level === G.tier + 1);
-  if (!n || G.residents.length < n.reqRes || G.reputation < n.reqRep) { AudioSys.sfx('err'); showToast('Syarat tingkat belum terpenuhi.', 'warn'); return; }
+  const n = getTierDef(G.tier + 1);
+  if (G.residents.length < n.reqRes || G.reputation < n.reqRep) { AudioSys.sfx('err'); showToast(`Butuh ${n.reqRes} penghuni & ${n.reqRep} Rep.`, 'warn'); return; }
   G.tier = n.level; G.reputation += 35; G.memories.unshift(`Hari ${G.day}: Naik ke Tingkat ${n.level} (${n.name})!`);
   AudioSys.sfx('levelup'); spawnFloatingText(0, -160, `NAIK TINGKAT: ${n.name}!`, '#A6650A');
   showToast(`Selamat! Naik ke Tingkat ${n.level}: ${n.name}!`, 'good'); saveGame(true); updateHUD();
 }
 function unlockFloor(fl) {
   const cost = getFloorUnlockCost(fl);
-  if (G.tier < fl) { AudioSys.sfx('err'); showToast(`Butuh Tingkat ${fl} untuk membuka Lantai ${fl}.`, 'warn'); return; }
   if (G.money < cost) { AudioSys.sfx('err'); showToast(`Uang belum cukup (${fmtRp(cost)}).`, 'bad'); return; }
   G.money -= cost; G.unlockedFloors = Math.max(G.unlockedFloors, fl);
-  G.rooms.filter(r => r.floor === fl).forEach(r => { r.built = true; r.condition = 100; });
-  G.reputation += 30; G.memories.unshift(`Hari ${G.day}: Membuka Lantai ${fl} (3 kamar baru)!`);
-  AudioSys.sfx('levelup'); spawnSparkles(0, -fl * 55, '#F4C14E', 14);
-  showToast(`Lantai ${fl} resmi dibuka!`, 'good'); saveGame(true); updateHUD();
+  // Dynamically create rooms for ANY floor (No-Limit!)
+  if (!G.rooms.some(r => r.floor === fl)) {
+    for (let i = 0; i < 3; i++) {
+      const num = (fl - 1) * 3 + i + 1;
+      G.rooms.push({ id:`k${num}`, num, floor:fl, slot:i, built:true, type:fl >= 3 ? 'ac' : 'standar', residentId:null, condition:100, issue:null });
+    }
+  } else {
+    G.rooms.filter(r => r.floor === fl).forEach(r => { r.built = true; r.condition = 100; });
+  }
+  G.reputation += 35; G.memories.unshift(`Hari ${G.day}: Membangun Lantai ${fl} (3 kamar baru)!`);
+  AudioSys.sfx('levelup'); spawnSparkles(0, -fl * 45, '#F4C14E', 14);
+  showToast(`Lantai ${fl} resmi dibangun! (Mode No-Limit)`, 'good'); saveGame(true); updateHUD();
 }
 function refreshApplicants() {
   const used = new Set([...G.residents.map(r => r.id), ...G.applicants.map(a => a.id)]);
   const avail = RESIDENT_POOL.filter(r => !used.has(r.id));
   while (G.applicants.length < 3 && avail.length > 0) G.applicants.push({ ...avail.splice(Math.floor(Math.random() * avail.length), 1)[0], appliedDay:G.day });
+  // Endless procedural applicants when named pool is full!
+  while (G.applicants.length < 3) G.applicants.push(generateProceduralApplicant(G.day));
 }
 function checkEmergencyMode() { if (G.money < 0 && !modalOpen) { G.stats.emergencyCount++; openEmergencyModal(); } }
 
 function buildSaveBundle(s) {
-  const main = { kosName:s.kosName, city:s.city, tier:s.tier, unlockedFloors:s.unlockedFloors, day:s.day, hour:s.hour, weather:s.weather, money:s.money, reputation:s.reputation, styleScores:s.styleScores, rooms:s.rooms, facilities:s.facilities, decorOwned:s.decorOwned, plots:s.plots, loan:s.loan, stockPrice:s.stockPrice, stockShares:s.stockShares, promoTime:s.promoTime, promoCooldown:s.promoCooldown, eventTriggeredToday:s.eventTriggeredToday, daySummaryShown:s.daySummaryShown, lastTeaser:s.lastTeaser, activeFloor:s.activeFloor, ledger:s.ledger.slice(-20), mgHighScores:s.mgHighScores };
+  const main = { kosName:s.kosName, city:s.city, tier:s.tier, unlockedFloors:s.unlockedFloors, day:s.day, hour:s.hour, weather:s.weather, money:s.money, reputation:s.reputation, styleScores:s.styleScores, rooms:s.rooms, facilities:s.facilities, decorOwned:s.decorOwned, custom:s.custom, friends:s.friends || [], plots:s.plots, loan:s.loan, stockPrice:s.stockPrice, stockShares:s.stockShares, promoTime:s.promoTime, promoCooldown:s.promoCooldown, eventTriggeredToday:s.eventTriggeredToday, daySummaryShown:s.daySummaryShown, lastTeaser:s.lastTeaser, activeFloor:s.activeFloor, ledger:s.ledger.slice(-20), mgHighScores:s.mgHighScores };
   const residents = { residents:s.residents, applicants:s.applicants }, collection = { memories:s.memories }, progress = { tutorialStep:s.tutorialStep, dailyMissions:s.dailyMissions }, settings = s.settings, stats = s.stats;
   const meta = { schemaVersion:SCHEMA_VERSION, playerId:s.playerId, createdAt:s.createdAt, lastSavedAt:Date.now(), checksum:calcChecksum(JSON.stringify({ main, residents, collection, progress, settings, stats })) };
   return { meta, main, residents, collection, progress, settings, stats };
@@ -200,7 +214,7 @@ function hydrateFromBundle(b) {
     ...b.main, plots:(b.main?.plots && b.main.plots.length === 6) ? b.main.plots : base.plots,
     residents:b.residents?.residents || base.residents, applicants:b.residents?.applicants || base.applicants,
     memories:b.collection?.memories || base.memories, tutorialStep:b.progress?.tutorialStep ?? 0,
-    dailyMissions:b.progress?.dailyMissions || base.dailyMissions, settings:{ ...base.settings, ...(b.settings || {}) },
+    dailyMissions:b.progress?.dailyMissions || base.dailyMissions, custom:{ ...base.custom, ...(b.main?.custom || {}) }, friends:b.main?.friends || [], settings:{ ...base.settings, ...(b.settings || {}) },
     stats:{ ...base.stats, ...(b.stats || {}) }, mgHighScores:b.main?.mgHighScores || {}
   });
   return base;
@@ -237,6 +251,19 @@ function stepSimulation(dt) {
     if (n.vertical) { n.gy += n.dir * n.sp * Math.min(2, speed) * dt; if (n.gy > 9.5) n.dir = -1; if (n.gy < -9.0) n.dir = 1; }
     else { n.gx += n.dir * n.sp * Math.min(2, speed) * dt; if (n.gx > 10.5) n.dir = -1; if (n.gx < -10.5) n.dir = 1; }
     n.phase += dt * 7 * Math.min(2, speed);
+  }
+  // Move walking residents outside in courtyard & front sidewalk
+  for (const res of G.residents) {
+    if (typeof res.wx !== 'number') continue;
+    const dx = res.tx - res.wx, dy = res.ty - res.wy, dist = Math.hypot(dx, dy);
+    if (dist < 0.12) {
+      res.tx = -2.3 + Math.random() * 4.6;
+      res.ty = 0.95 + Math.random() * 1.45;
+    } else {
+      const sp = 0.55 * Math.min(2, speed);
+      res.wx += (dx / dist) * sp * dt; res.wy += (dy / dist) * sp * dt;
+      res.wPhase = (res.wPhase || 0) + dt * 6.5 * Math.min(2, speed);
+    }
   }
   for (const v of roadVehicles) {
     if (v.vertical) { v.gy += v.dir * v.sp * Math.min(2, speed) * dt; if (v.gy > 11) v.gy = -10.5; }
@@ -312,7 +339,7 @@ function openModal(title, bodyHTML, footHTML = '', canClose = true) {
 function closeModal() { clearMiniGame(); modalOpen = false; document.getElementById('modal-bg').classList.remove('open'); updateHUD(); }
 
 function updateHUD() {
-  const tierObj = TIERS.find(t => t.level === G.tier) || TIERS[0];
+  const tierObj = getTierDef(G.tier);
   setText('hud-tier', `Tk.${G.tier} ${tierObj.name}`);
   setText('hud-money', fmtRp(G.money)); setText('hud-rep', `Rep ${G.reputation}`);
   setText('hud-dtk', `DTK ${getCityAttraction()}`); setText('hud-style', getJuraganStyle());
@@ -376,6 +403,38 @@ function openEventModal(ev) {
     AudioSys.sfx((c.money || 0) >= 0 ? 'coin' : 'click'); showToast(c.note, (c.mood || 0) >= 0 ? 'good' : 'warn');
     advanceMission('event', 1); saveGame(); closeModal(); checkEmergencyMode();
   }));
+}
+
+
+function openResidentChatModal(resId) {
+  const res = G.residents.find(x => x.id === resId); if (!res) return;
+  res.friendship = res.friendship || 1;
+  const line = pickUniqueDialogue(res);
+  const rm = G.rooms.find(r => r.id === res.roomId);
+  const html = `
+    <div class="card">
+      <div class="card-row">
+        ${renderAvatarSVG(res, 58)}
+        <div class="card-col">
+          <strong>${res.name}</strong> <span style="color:var(--ink-soft);font-size:0.84em;">· Kamar ${rm ? rm.num : '-'}</span>
+          <div style="font-size:0.81em;color:var(--ink-soft);">${res.archetype} · Kedekatan Lv.${res.friendship}</div>
+          <div class="tag-row"><span class="tag ${res.mood >= 70 ? 'good' : 'warn'}">Mood ${Math.round(res.mood)}%</span>${res.traits.map(t => `<span class="tag">${t}</span>`).join('')}</div>
+        </div>
+      </div>
+      <blockquote style="margin:12px 0 0;padding:10px 12px;border-left:3px solid var(--accent);background:var(--bg-paper);border-radius:0 9px 9px 0;font-size:0.93em;">"${line}"</blockquote>
+    </div>
+    <button class="btn choice-btn" id="ch-talk"><span>Ngobrol santai lagi</span><span class="choice-sub">Dengar cerita lain (+3 Mood, +Kedekatan)</span></button>
+    <button class="btn choice-btn" id="ch-treat" ${G.money < 35000 ? 'disabled' : ''}><span>Traktir kopi &amp; camilan (-Rp 35.000)</span><span class="choice-sub">+12 Mood, +6 Reputasi, +1 Level Kedekatan!</span></button>`;
+  openModal(`Obrolan dengan ${res.name}`, html, '');
+  document.getElementById('ch-talk').addEventListener('click', () => {
+    res.mood = Math.min(100, res.mood + 3); G.reputation += 2; AudioSys.sfx('click');
+    openResidentChatModal(resId);
+  });
+  document.getElementById('ch-treat').addEventListener('click', () => {
+    G.money -= 35000; res.mood = Math.min(100, res.mood + 12); res.friendship = (res.friendship || 1) + 1; G.reputation += 6;
+    G.memories.unshift(`Hari ${G.day}: Ngobrol akrab bareng ${res.name} di teras kos (Kedekatan Lv.${res.friendship}).`);
+    AudioSys.sfx('coin'); showToast(`${res.name} senang banget ditraktir!`, 'good'); saveGame(); openResidentChatModal(resId);
+  });
 }
 
 function openRoomModal(roomId) {
@@ -447,10 +506,10 @@ function openPlotModal(plotId) {
     return;
   }
   const biz = BUSINESS_TYPES[plot.bizType], upgCost = Math.round(biz.upgCost * plot.level);
-  const html = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>${biz.name} · Level ${plot.level}/3</strong><span class="tag purple">+${biz.dtk * plot.level} DTK</span></div>
+  const html = `<div class="card"><div style="display:flex;justify-content:space-between;align-items:center;"><strong>${biz.name} · Level ${plot.level} (No-Limit)</strong><span class="tag purple">+${biz.dtk * plot.level} DTK</span></div>
     <p style="font-size:0.83em;color:var(--ink-soft);margin:5px 0 8px;">${biz.synergy}</p>
     <div class="ledger-row"><span>Omzet harian</span><b class="num" style="color:var(--green);">+${fmtRp(biz.dailyBase * plot.level)}/hari</b></div></div>`;
-  const foot = `${plot.queueReady ? `<button class="btn btn-green" id="act-sv-mg">Layani pelanggan sekarang!</button>` : ''}${plot.level < 3 ? `<button class="btn btn-primary" id="act-up-bz" ${G.money < upgCost ? 'disabled' : ''}>Upgrade Lv.${plot.level + 1} (${fmtRp(upgCost)})</button>` : ''}`;
+  const foot = `${plot.queueReady ? `<button class="btn btn-green" id="act-sv-mg">Layani pelanggan sekarang!</button>` : ''}<button class="btn btn-primary" id="act-up-bz" ${G.money < upgCost ? 'disabled' : ''}>Upgrade Lv.${plot.level + 1} (${fmtRp(upgCost)})</button>`;
   openModal(`Kelola ${biz.name}`, html, foot);
   const sv = document.getElementById('act-sv-mg');
   if (sv) sv.addEventListener('click', () => {
@@ -462,8 +521,8 @@ function openPlotModal(plotId) {
 
 function openKosModal() {
   let html = `<div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-    <div><strong>${G.kosName}</strong> · ${G.unlockedFloors}/3 lantai · ${G.residents.length}/${G.rooms.filter(r => r.built).length} terisi</div>
-    ${G.unlockedFloors < 3 ? `<button class="btn btn-sm btn-primary" id="kos-ufl">Buka Lt.${G.unlockedFloors + 1} (${fmtRp(getFloorUnlockCost(G.unlockedFloors + 1))})</button>` : '<span class="tag good">3 lantai penuh</span>'}</div>`;
+    <div><strong>${G.kosName}</strong> · ${G.unlockedFloors} lantai (No-Limit) · ${G.residents.length}/${G.rooms.filter(r => r.built).length} terisi</div>
+    <button class="btn btn-sm btn-primary" id="kos-ufl">+ Tambah Lt.${G.unlockedFloors + 1} (${fmtRp(getFloorUnlockCost(G.unlockedFloors + 1))})</button></div>`;
   for (let fl = 1; fl <= G.unlockedFloors; fl++) {
     html += `<h3 style="margin:10px 0 6px;font-size:0.92em;">Lantai ${fl}</h3><div class="grid-2">`;
     G.rooms.filter(r => r.floor === fl).forEach(r => {
@@ -513,15 +572,49 @@ function openApplicantsModal(prefId = null) {
   document.getElementById('btn-ref-a').addEventListener('click', () => { if (G.money < 50000) return; G.money -= 50000; G.applicants = []; refreshApplicants(); renderL(sel?.value || null); updateHUD(); });
 }
 
-function openRankModal() {
-  const me = { id:'player', name:`${G.kosName} (Kamu)`, netWorth:getNetWorth(), dtk:getCityAttraction(), isPlayer:true, avatar:{ skin:'#E2AE82', hair:'#231F1E', shirt:'#C8562E' } };
-  const html = [...RIVALS, me].sort((a, b) => b.netWorth - a.netWorth).map((it, i) => `
-    <div class="card" style="${it.isPlayer ? 'border-color:var(--accent);background:#FFF8EE;' : ''}"><div class="card-row">
-      <div class="num" style="font-size:1.18em;font-weight:800;width:28px;text-align:center;">#${i + 1}</div>
-      ${renderAvatarSVG(it.avatar, 46)}
-      <div class="card-col"><strong>${it.name}</strong><div class="num" style="font-size:0.82em;color:var(--ink-soft);"><b style="color:var(--green);">${fmtRp(it.netWorth)}</b> · <b style="color:var(--purple);">${it.dtk} DTK</b></div></div>
-    </div></div>`).join('');
-  openModal('Peringkat juragan kawasan', html, '');
+function openRankModal(tab = 'rank') {
+  let html = `<div class="tabs"><button class="tab-btn ${tab === 'rank' ? 'active' : ''}" data-rt="rank">Peringkat Kawasan</button><button class="tab-btn ${tab === 'mp' ? 'active' : ''}" data-rt="mp">Multiplayer (Vercel WebRTC)</button></div>`;
+  if (tab === 'rank') {
+    const me = { id:'player', name:`${G.kosName} (Kamu · ${G.unlockedFloors} Lt.)`, netWorth:getNetWorth(), dtk:getCityAttraction(), isPlayer:true, avatar:{ skin:'#E2AE82', hair:'#231F1E', shirt:'#C8562E' } };
+    const friends = (G.friends || []).map(f => ({ id:f.kosName, name:`${f.kosName} (Teman · ${f.floors} Lt.)`, netWorth:f.netWorth, dtk:f.dtk, avatar:{ skin:'#E9BC96', hair:'#251D19', shirt:'#1E754D' } }));
+    html += [...RIVALS, ...friends, me].sort((a, b) => b.netWorth - a.netWorth).map((it, i) => `
+      <div class="card" style="${it.isPlayer ? 'border-color:var(--accent);background:#FFF8EE;' : ''}"><div class="card-row">
+        <div class="num" style="font-size:1.15em;font-weight:800;width:28px;text-align:center;">#${i + 1}</div>
+        ${renderAvatarSVG(it.avatar, 46)}
+        <div class="card-col"><strong>${it.name}</strong><div class="num" style="font-size:0.82em;color:var(--ink-soft);"><b style="color:var(--green);">${fmtRp(it.netWorth)}</b> · <b style="color:var(--purple);">${it.dtk} DTK</b></div></div>
+      </div></div>`).join('');
+  } else {
+    html += `<div class="card"><strong>Room Live WebRTC (Siap Deploy Vercel!)</strong>
+      <p style="font-size:0.82em;color:var(--ink-soft);margin:4px 0 8px;">Saat di-deploy ke Vercel, pemain bisa saling terhubung langsung browser-ke-browser pakai Kode Room tanpa server tambahan, adu peringkat, dan kirim oleh-oleh!</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+        <button class="btn btn-sm btn-primary" id="mp-host">Buat Room Live</button>
+        ${MultiplayerSys.roomCode ? `<span class="tag good">Room: ${MultiplayerSys.roomCode} (${MultiplayerSys.status})</span>` : ''}
+        ${MultiplayerSys.conn?.open ? `<button class="btn btn-sm btn-green" id="mp-gift">Kirim Oleh-oleh (-Rp 150k)</button>` : ''}
+      </div>
+      <div style="display:flex;gap:6px;"><input id="mp-join-in" placeholder="Masukkan Kode Room (mis. JK-AB12C)" style="flex:1;min-height:36px;padding:4px 10px;border-radius:9px;border:1px solid var(--border);"><button class="btn btn-sm btn-green" id="mp-join">Gabung</button></div>
+    </div>
+    <div class="card"><strong>Kunjungan &amp; Adu Skor Offline (Kode JKMP)</strong>
+      <div style="display:flex;gap:8px;margin:6px 0;"><button class="btn btn-sm" id="mp-copy-snap">Salin Kode Kos Saya</button></div>
+      <div style="display:flex;gap:6px;"><input id="mp-snap-in" placeholder="Tempel kode JKMP:... milik teman" style="flex:1;min-height:36px;padding:4px 10px;border-radius:9px;border:1px solid var(--border);"><button class="btn btn-sm btn-primary" id="mp-add-snap">Tambahkan</button></div>
+    </div>`;
+  }
+  openModal('Peringkat &amp; Multiplayer', html, '');
+  document.querySelectorAll('[data-rt]').forEach(b => b.addEventListener('click', () => openRankModal(b.getAttribute('data-rt'))));
+  if (tab === 'mp') {
+    document.getElementById('mp-host').addEventListener('click', () => MultiplayerSys.hostRoom(() => openRankModal('mp')));
+    document.getElementById('mp-join').addEventListener('click', () => MultiplayerSys.joinRoom(document.getElementById('mp-join-in').value, () => openRankModal('mp')));
+    const gf = document.getElementById('mp-gift'); if (gf) gf.addEventListener('click', () => MultiplayerSys.sendGiftToFriend());
+    document.getElementById('mp-copy-snap').addEventListener('click', () => {
+      const code = MultiplayerSys.encodeShareCode();
+      if (navigator.clipboard?.writeText) navigator.clipboard.writeText(code).then(() => showToast('Kode kos disalin!', 'good'));
+    });
+    document.getElementById('mp-add-snap').addEventListener('click', () => {
+      try {
+        const snap = MultiplayerSys.decodeShareCode(document.getElementById('mp-snap-in').value);
+        MultiplayerSys.upsertFriend(snap); showToast(`${snap.kosName} masuk papan peringkat!`, 'good'); openRankModal('rank');
+      } catch (err) { showToast(err.message, 'bad'); }
+    });
+  }
 }
 
 function openBusinessModal() {
@@ -556,18 +649,49 @@ function openBusinessModal() {
   }));
 }
 
-function openDecorModal() {
-  const html = `<div class="grid-2">${DECOR_ITEMS.map(d => {
-    const own = G.decorOwned.includes(d.id);
-    return `<div class="card" style="margin:0;display:flex;flex-direction:column;justify-content:space-between;">
-      <div><strong>${d.name}</strong><div style="font-size:0.8em;color:var(--ink-soft);margin:4px 0 8px;">${d.desc} (+${d.mood} Mood)</div></div>
-      <div style="display:flex;justify-content:space-between;align-items:center;"><span class="tag ${own ? 'good' : 'warn'}">${own ? 'Terpasang' : fmtRp(d.cost)}</span>
-      ${own ? '' : `<button class="btn btn-sm btn-primary" data-bd="${d.id}" ${G.money < d.cost ? 'disabled' : ''}>Beli</button>`}</div></div>`;
-  }).join('')}</div>`;
-  openModal('Toko dekorasi kamar', html, '');
+function openDecorModal(tab = 'fasad') {
+  const walls = [['ivory','Ivory Minimalis'],['concrete','Beton Industrial'],['terracotta','Terracotta Hangat'],['sage','Sage Tropis'],['nordic','Biru Skandinavia'],['cream','Krem Klasik']];
+  const roofs = [['terracotta','Terracotta'],['slate','Slate Modern'],['emerald','Hijau Zamrud'],['navy','Biru Navy'],['teak','Kayu Jati'],['maroon','Marun Elegan']];
+  const bals  = [['glass','Kaca Modern'],['steel','Besi Industrial'],['timber','Kayu Tropis']];
+  const tops  = [['toren','Toren Biru',0],['solar','Panel Surya (Hemat Energi)',450000],['garden','Taman Rooftop (+Mood)',650000],['neon','Papan Neon Malam (+DTK)',550000]];
+
+  let body = `<div class="tabs"><button class="tab-btn ${tab === 'fasad' ? 'active' : ''}" data-dt="fasad">Fasad &amp; Atap 2.5D</button><button class="tab-btn ${tab === 'interior' ? 'active' : ''}" data-dt="interior">Dekor Interior</button></div>`;
+  if (tab === 'fasad') {
+    body += `<div class="card"><strong>Cat dinding gedung kos (Gratis ubah kapan saja)</strong><div class="tag-row" style="margin-top:8px;">
+      ${walls.map(([id, lbl]) => `<button class="btn btn-sm ${G.custom.wall === id ? 'btn-primary' : ''}" data-cw="${id}">${lbl}</button>`).join('')}
+    </div></div>
+    <div class="card"><strong>Warna aksen atap &amp; kanopi</strong><div class="tag-row" style="margin-top:8px;">
+      ${roofs.map(([id, lbl]) => `<button class="btn btn-sm ${G.custom.roof === id ? 'btn-primary' : ''}" data-cr="${id}">${lbl}</button>`).join('')}
+    </div></div>
+    <div class="card"><strong>Gaya pagar balkon</strong><div class="tag-row" style="margin-top:8px;">
+      ${bals.map(([id, lbl]) => `<button class="btn btn-sm ${G.custom.balcony === id ? 'btn-primary' : ''}" data-cb="${id}">${lbl}</button>`).join('')}
+    </div></div>
+    <div class="card"><strong>Dekorasi Rooftop 2.5D</strong><div class="grid-2" style="margin-top:8px;">
+      ${tops.map(([id, lbl, cost]) => `<button class="btn btn-sm ${G.custom.rooftop === id ? 'btn-green' : ''}" data-ct="${id}" data-cc="${cost}">${lbl} ${G.custom.rooftop === id ? '(Aktif)' : cost > 0 ? `(${fmtRp(cost)})` : ''}</button>`).join('')}
+    </div></div>`;
+  } else {
+    body += `<div class="grid-2">${DECOR_ITEMS.map(d => {
+      const own = G.decorOwned.includes(d.id);
+      return `<div class="card" style="margin:0;display:flex;flex-direction:column;justify-content:space-between;">
+        <div><strong>${d.name}</strong><div style="font-size:0.8em;color:var(--ink-soft);margin:4px 0 8px;">${d.desc} (+${d.mood} Mood)</div></div>
+        <div style="display:flex;justify-content:space-between;align-items:center;"><span class="tag ${own ? 'good' : 'warn'}">${own ? 'Terpasang' : fmtRp(d.cost)}</span>
+        ${own ? '' : `<button class="btn btn-sm btn-primary" data-bd="${d.id}" ${G.money < d.cost ? 'disabled' : ''}>Beli</button>`}</div></div>`;
+    }).join('')}</div>`;
+  }
+  openModal('Kustomisasi &amp; hias kos', body, '');
+  document.querySelectorAll('[data-dt]').forEach(b => b.addEventListener('click', () => openDecorModal(b.getAttribute('data-dt'))));
+  document.querySelectorAll('[data-cw]').forEach(b => b.addEventListener('click', () => { G.custom.wall = b.getAttribute('data-cw'); AudioSys.sfx('click'); saveGame(); openDecorModal('fasad'); }));
+  document.querySelectorAll('[data-cr]').forEach(b => b.addEventListener('click', () => { G.custom.roof = b.getAttribute('data-cr'); AudioSys.sfx('click'); saveGame(); openDecorModal('fasad'); }));
+  document.querySelectorAll('[data-cb]').forEach(b => b.addEventListener('click', () => { G.custom.balcony = b.getAttribute('data-cb'); AudioSys.sfx('click'); saveGame(); openDecorModal('fasad'); }));
+  document.querySelectorAll('[data-ct]').forEach(b => b.addEventListener('click', () => {
+    const id = b.getAttribute('data-ct'), cost = Number(b.getAttribute('data-cc'));
+    if (G.custom.rooftop !== id && cost > 0 && G.money < cost) { AudioSys.sfx('err'); showToast('Uang belum cukup!', 'bad'); return; }
+    if (G.custom.rooftop !== id && cost > 0) { G.money -= cost; G.reputation += 15; }
+    G.custom.rooftop = id; AudioSys.sfx('levelup'); showToast('Rooftop kos diperbarui!', 'good'); saveGame(true); openDecorModal('fasad');
+  }));
   document.querySelectorAll('[data-bd]').forEach(b => b.addEventListener('click', () => {
     const d = DECOR_ITEMS.find(x => x.id === b.getAttribute('data-bd')); if (!d || G.money < d.cost) return;
-    G.money -= d.cost; G.decorOwned.push(d.id); G.reputation += d.rep; AudioSys.sfx('coin'); saveGame(true); openDecorModal();
+    G.money -= d.cost; G.decorOwned.push(d.id); G.reputation += d.rep; AudioSys.sfx('coin'); saveGame(true); openDecorModal('interior');
   }));
 }
 
@@ -749,7 +873,7 @@ function handlePointerEnd(e) {
         const biz = BUSINESS_TYPES[pl.bizType];
         launchMiniGame(biz.mgIds[Math.floor(Math.random() * biz.mgIds.length)], () => { pl.queueReady = false; pl.queueTimer = 15; G.stats.totalServed++; saveGame(); closeModal(); });
       } else openPlotModal(hit.id);
-    } else if (hit.type === 'help') {
+    } else if (hit.type === 'resident_chat') { openResidentChatModal(hit.id); } else if (hit.type === 'help') {
       const npc = hit.id, mgId = npc.helpMg;
       launchMiniGame(mgId, () => { npc.helpMg = null; advanceMission('event', 1); saveGame(); closeModal(); });
     }
