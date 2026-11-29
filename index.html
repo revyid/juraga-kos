@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="styles.css?v=2.5.0">
+  <link rel="stylesheet" href="styles.css?v=2.7.0">
   <script>
     window.JK_CONFIG = { supabaseUrl: "", supabaseAnonKey: "", apiBase: "/api" };
   </script>
@@ -20,7 +20,7 @@
     <div class="auth-card">
       <div class="auth-brand">
         <h1>Juragan Kos</h1>
-        <span class="auth-version">Rilis v2.5</span>
+        <span class="auth-version">Rilis v2.7</span>
       </div>
 
       <form id="auth-step-login" novalidate>
@@ -219,17 +219,40 @@
     </div>
   </div>
 
+  <!-- Cinematic Widescreen Cutscene Stage -->
+  <div id="cutscene-overlay" role="dialog" aria-modal="true" aria-label="Cutscene Cerita">
+    <div class="cs-bar">
+      <span id="cs-act-label">BABAK 1 · CUTSCENE</span>
+      <button type="button" class="btn btn-soft btn-sm" id="btn-cs-skip">Lewati Cutscene</button>
+    </div>
+    <div class="cs-stage">
+      <div id="cs-bg" class="cs-bg-svg"></div>
+      <div class="cs-actors">
+        <div class="cs-actor" id="cs-actor-player"></div>
+        <div class="cs-actor" id="cs-actor-npc"></div>
+      </div>
+      <div class="cs-dialogue-box">
+        <div class="cs-speaker" id="cs-speaker">Kang Asep</div>
+        <p class="cs-line" id="cs-line"></p>
+        <div class="cs-choices" id="cs-choices"></div>
+      </div>
+    </div>
+    <div class="cs-bar" style="height:36px;justify-content:center;font-size:0.72rem;color:#64748b">
+      Juragan Kos · Story Mode
+    </div>
+  </div>
+
   <div id="cash-float-wrap" aria-live="polite"></div>
   <div id="toast-wrap" aria-live="polite"></div>
 
-  <script src="js/audio.js?v=2.5.0"></script>
-  <script src="js/avatar.js?v=2.5.0"></script>
-  <script src="js/data.js?v=2.5.0"></script>
-  <script src="js/auth.js?v=2.5.0"></script>
-  <script src="js/multiplayer.js?v=2.5.0"></script>
-  <script src="js/npc_ai.js?v=2.5.0"></script>
-  <script src="js/minigames.js?v=2.5.0"></script>
-  <script src="js/city_renderer.js?v=2.5.0"></script>
-  <script src="js/game.js?v=2.5.0"></script>
+  <script src="js/audio.js?v=2.7.0"></script>
+  <script src="js/avatar.js?v=2.7.0"></script>
+  <script src="js/data.js?v=2.7.0"></script>
+  <script src="js/auth.js?v=2.7.0"></script>
+  <script src="js/multiplayer.js?v=2.7.0"></script>
+  <script src="js/npc_ai.js?v=2.7.0"></script>
+  <script src="js/minigames.js?v=2.7.0"></script>
+  <script src="js/city_renderer.js?v=2.7.0"></script>
+  <script src="js/game.js?v=2.7.0"></script>
 </body>
 </html>

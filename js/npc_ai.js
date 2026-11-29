@@ -97,20 +97,28 @@
     agents: [],
     dialogueBag: [],
 
-    nextUniqueDialogue(G) {
+    nextUniqueDialogue(G, agent) {
+      if (!G.spokenByNpc) G.spokenByNpc = {};
+      const npcKey = agent ? agent.id : 'global';
+      if (!Array.isArray(G.spokenByNpc[npcKey])) G.spokenByNpc[npcKey] = [];
+      const spoken = new Set(G.spokenByNpc[npcKey]);
+
       const fx = global.JKData.evaluateLayoutEffects(G.buildings, G.weather);
-      if (fx.noisyGenset && Math.random() < 0.35) return 'Aduh, gensetnya berisik dekat kamar!';
-      if ((G.weather === 'hujan' || G.weather === 'badai') && !fx.hasCanopyNear && Math.random() < 0.35) {
-        return 'Motor kehujanan, butuh parkir kanopi!';
+      const candidates = [];
+      if (fx.noisyGenset) candidates.push('Aduh, gensetnya berisik banget dekat kamar!');
+      if ((G.weather === 'hujan' || G.weather === 'badai') && !fx.hasCanopyNear) {
+        candidates.push('Motor kehujanan, butuh parkir kanopi dekat kos!');
       }
-      if (this.dialogueBag.length === 0) {
-        this.dialogueBag = [...(global.JKData.RESIDENT_DIALOGUES || ['Hari yang cerah!'])];
-        for (let i = this.dialogueBag.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [this.dialogueBag[i], this.dialogueBag[j]] = [this.dialogueBag[j], this.dialogueBag[i]];
-        }
-      }
-      return this.dialogueBag.pop();
+      const pool = global.JKData.RESIDENT_DIALOGUES || [];
+      for (let i = 0; i < pool.length; i++) candidates.push(pool[i]);
+
+      // STRICT RULE: Filter out ANY line already spoken by THIS specific character!
+      const fresh = candidates.filter(line => !spoken.has(line));
+      if (fresh.length === 0) return ''; // Never repeat a line for the same character!
+
+      const chosen = fresh[Math.floor(Math.random() * fresh.length)];
+      G.spokenByNpc[npcKey].push(chosen);
+      return chosen;
     },
 
     syncResidents(G) {
@@ -226,7 +234,7 @@
               if (a.kind === 'temp_courier') { this.agents.splice(i, 1); continue; }
               a.state = 'IDLE'; a.waitTimer = 2.0 + Math.random() * 3.0;
               const anyBubble = this.agents.some(x => x.bubble);
-              if (!anyBubble && Math.random() < 0.28 && !a.bubble) { a.bubble = this.nextUniqueDialogue(G); a.bubbleTimer = 3.2; }
+              if (!anyBubble && Math.random() < 0.28 && !a.bubble) { a.bubble = this.nextUniqueDialogue(G, a); a.bubbleTimer = 3.2; }
             }
           } else { a.x += (dx / dist) * step; a.y += (dy / dist) * step; }
         } else {
@@ -244,7 +252,7 @@
           const a = this.agents[i], b = this.agents[j];
           if (a.state === 'IDLE' && b.state === 'IDLE' && !this.agents.some(x => x.bubble)) {
             if (Math.hypot(a.x - b.x, a.y - b.y) < 1.15 && Math.random() < 0.015) {
-              a.bubble = this.nextUniqueDialogue(G); a.bubbleTimer = 3.2;
+              a.bubble = this.nextUniqueDialogue(G, a); a.bubbleTimer = 3.2;
             }
           }
         }

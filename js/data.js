@@ -228,7 +228,24 @@
     'Pagi ini udara segar, semangat mulai aktivitas!',
     'Warung Bu Sari lauknya selalu habis sebelum jam 1 siang.',
     'Senang banget lihat halaman kos makin rapi ditata.',
-    'Sore nanti mau nongkrong di gazebo bareng anak kos lain.'
+    'Sore nanti mau nongkrong di gazebo bareng anak kos lain.',
+    'Baru pulang dari kampus, capek tapi senang lihat kos rapi.',
+    'Tadi lihat bus TransKota berhenti pas di halte depan.',
+    'Kamar mandi bersih banget hari ini, salut sama perawatannya.',
+    'Angin pantai Tepi Damai kerasa sejuk sampai teras kos.',
+    'Semoga bulan depan bisa upgrade ke kamar AC nih.',
+    'Tadi sempat ketemu Kang Asep lagi cek genteng.',
+    'Lampu merah perempatan depan makin tertib sekarang.',
+    'Kopi susu di warkop bikin fokus ngerjain deadline.',
+    'Baju cucian dari laundry wanginya awet banget.',
+    'Enaknya tinggal di daerah sini, minimarket dekat tinggal jalan.',
+    'Malam minggu enaknya jalan ke City Plaza bareng anak kos.',
+    'Pak Satpam ramah banget, tiap malam selalu keliling cek gerbang.',
+    'Tadi lihat burung-burung terbang di atas jembatan gantung.',
+    'Kucing oren makin gemuk karena sering dikasih makan warga.',
+    'Pemandangan dari lantai atas kos makin keren tiap sore.',
+    'Terima kasih Juragan, fasilitas di sini bikin betah lama-lama.',
+    'Hari ini cuaca pas banget buat jemur selimut di rooftop.'
   ];
 
   function generateUniqueName(usedSet) {

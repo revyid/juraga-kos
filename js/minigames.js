@@ -1053,342 +1053,197 @@
   // ENGINE 1: INSPEKSI & CARI OBJEK
   // ---------------------------------------------------------------------------
   function mountInspeksi(container, ev, session, finish) {
-    const W = 540, H = 300;
-    container.innerHTML = `
-      <p class="jk-mg-sub">${escapeHtml(ev.subtitle)}</p>
-      <div class="jk-mg-canvas-wrap">
-        <canvas id="jk-mg-canvas" width="${W}" height="${H}"></canvas>
-      </div>
-      <div class="jk-mg-status-bar">
-        <span id="jk-mg-hint">Klik objek di halaman kos untuk mengintip di baliknya.</span>
-        <span class="jk-mg-pill-stat" id="jk-mg-count">Diperiksa: 0 / 6</span>
-      </div>
-    `;
-
-    const canvas = container.querySelector('#jk-mg-canvas');
-    const hintEl = container.querySelector('#jk-mg-hint');
-    const countEl = container.querySelector('#jk-mg-count');
-    const ctx = setupHiDPICanvas(canvas, W, H);
-
-    const props = [
-      { id: 'pot',     name: 'Pot Tanaman',   x: 42,  y: 162, w: 68,  h: 76,  ox: 0, targetOx: 0, checked: false },
-      { id: 'motor',   name: 'Motor Parkir',  x: 138, y: 158, w: 108, h: 78,  ox: 0, targetOx: 0, checked: false },
-      { id: 'jemuran', name: 'Jemuran Baju',  x: 274, y: 120, w: 106, h: 98,  ox: 0, targetOx: 0, checked: false },
-      { id: 'rak',     name: 'Rak Sepatu',    x: 406, y: 146, w: 94,  h: 66,  ox: 0, targetOx: 0, checked: false },
-      { id: 'sampah',  name: 'Tempat Sampah', x: 76,  y: 222, w: 62,  h: 64,  ox: 0, targetOx: 0, checked: false },
-      { id: 'bangku',  name: 'Bangku Teras',  x: 318, y: 224, w: 132, h: 58,  ox: 0, targetOx: 0, checked: false }
+    const LOCATIONS = [
+      {
+        id: 'halaman', name: 'Halaman & Gerbang Kos', sky: '#BAE6FD', wall: '#FEF3C7', floor: '#CBD5E1', accent: '#D9532F',
+        spots: ['Pot Tanaman', 'Motor Parkir', 'Jemuran Baju', 'Rak Sepatu', 'Tong Sampah', 'Bangku Teras'],
+        targets: [
+          { name: 'Kucing Oren', kind: 'cat', col: '#EA580C', clue: 'Terdengar suara mengeong pelan...' },
+          { name: 'Kunci Gerbang Emas', kind: 'key', col: '#EAB308', clue: 'Ada kilauan logam di sekitar sini...' },
+          { name: 'Dompet Penghuni', kind: 'item', col: '#78350F', clue: 'Jatuh saat terburu-buru berangkat!' }
+        ]
+      },
+      {
+        id: 'warung', name: 'Dapur & Warung Bu Sari', sky: '#FDE68A', wall: '#FFFBEB', floor: '#E7DCCB', accent: '#B45309',
+        spots: ['Lemari Bumbu', 'Keranjang Sayur', 'Kulkas Minuman', 'Tumpukan Piring', 'Meja Kasir', 'Kolong Kompor'],
+        targets: [
+          { name: 'Anak Kucing Belang', kind: 'cat', col: '#475569', clue: 'Mengendus aroma ikan goreng!' },
+          { name: 'Buku Resep Rahasia', kind: 'item', col: '#DC2626', clue: 'Sampul merah bertuliskan Sambal Bu Sari.' },
+          { name: 'Kunci Laci Kasir', kind: 'key', col: '#CA8A04', clue: 'Sempat terselip saat jam makan siang.' }
+        ]
+      },
+      {
+        id: 'taman', name: 'Taman & Gazebo Kota', sky: '#93C5FD', wall: '#BBF7D0', floor: '#86EFAC', accent: '#15803D',
+        spots: ['Semak Bunga', 'Kolam Mancur', 'Bangku Taman', 'Akar Pohon', 'Lampu Taman', 'Gazebo Kayu'],
+        targets: [
+          { name: 'Anak Anjing Hilang', kind: 'dog', col: '#92400E', clue: 'Ekornya terlihat bergoyang di balik dedaunan!' },
+          { name: 'Burung Lovebird', kind: 'bird', col: '#16A34A', clue: 'Terdengar kicauan nyaring di dekat sini!' },
+          { name: 'Kamera Wisatawan', kind: 'item', col: '#1E293B', clue: 'Tali kameranya menyembul sedikit.' }
+        ]
+      },
+      {
+        id: 'rooftop', name: 'Rooftop & Toren Lantai Atas', sky: '#7DD3FC', wall: '#E2E8F0', floor: '#94A3B8', accent: '#0284C7',
+        spots: ['Toren Air', 'Outdoor AC', 'Jemuran Selimut', 'Pot Kaktus', 'Tangga Besi', 'Sofa Santai'],
+        targets: [
+          { name: 'Drone Nyangkut', kind: 'item', col: '#0284C7', clue: 'Lampu LED biru berkedip pelan!' },
+          { name: 'Kucing Oren Santai', kind: 'cat', col: '#EA580C', clue: 'Lagi berjemur di tempat yang hangat.' },
+          { name: 'Pipa Rembes Utama', kind: 'key', col: '#0369A1', clue: 'Ada tetesan air dingin dari sambungan!' }
+        ]
+      },
+      {
+        id: 'lorong', name: 'Lorong Kamar & Gudang', sky: '#CBD5E1', wall: '#F8FAFC', floor: '#D6D3D1', accent: '#4F46E5',
+        spots: ['Kardus Pindahan', 'Rak Helm', 'Dispenser Galon', 'Lemari Linen', 'Panel Meteran', 'Sepeda Lipat'],
+        targets: [
+          { name: 'Paket Kurir Nyelip', kind: 'item', col: '#B45309', clue: 'Kardus kecil berstiker Fragile.' },
+          { name: 'Kunci Master Kos', kind: 'key', col: '#EAB308', clue: 'Gantungan merah bertuliskan MASTER.' },
+          { name: 'Hamster Penghuni', kind: 'dog', col: '#D97706', clue: 'Terdengar suara mengunyah kuaci!' }
+        ]
+      },
+      {
+        id: 'pantai', name: 'Dermaga Pantai Tepi Damai', sky: '#BAE6FD', wall: '#FEF3C7', floor: '#F3DFB6', accent: '#0F766E',
+        spots: ['Perahu Nelayan', 'Payung Pantai', 'Pohon Kelapa', 'Kotak Umpan', 'Jembatan Kayu', 'Kursi Pantai'],
+        targets: [
+          { name: 'Kura-Kura Pantai', kind: 'bird', col: '#15803D', clue: 'Ada jejak kaki kecil di atas pasir!' },
+          { name: 'Jam Tangan Jatuh', kind: 'key', col: '#F59E0B', clue: 'Memantulkan cahaya matahari sore.' },
+          { name: 'Botol Surat Tetangga', kind: 'item', col: '#0284C7', clue: 'Botol kaca berisi gulungan kertas.' }
+        ]
+      }
     ];
 
-    const secretIdx = Math.floor(Math.random() * props.length);
-    let checkedCount = 0;
-    let wrongClicks = 0;
+    const loc = LOCATIONS[Math.floor(Math.random() * LOCATIONS.length)];
+    const target = loc.targets[Math.floor(Math.random() * loc.targets.length)];
+    const secretIdx = Math.floor(Math.random() * 6);
+    let timeLeft = 18;
+    let tries = 0;
     let found = false;
-    const particles = [];
+    const checked = new Set();
 
-    function spawnBurst(cx, cy, color) {
-      for (let i = 0; i < 12; i++) {
-        const ang = (Math.PI * 2 * i) / 12 + Math.random() * 0.3;
-        const spd = 1.2 + Math.random() * 2.5;
-        particles.push({ x: cx, y: cy, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd, life: 1, color });
-      }
-    }
+    container.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:6px">
+        <div>
+          <strong style="font-size:0.94rem;color:#1e293b">Lokasi: ${loc.name}</strong>
+          <div style="font-size:0.78rem;color:#475569">Cari <strong>${target.name}</strong> — ${target.clue}</div>
+        </div>
+        <span id="mg-ins-timer" style="font-weight:800;font-size:0.9rem;color:#dc2626;background:#fee2e2;padding:4px 10px;border-radius:999px">18 dtk</span>
+      </div>
+      <canvas id="mg-ins-canvas" width="520" height="250" style="width:100%;height:auto;border-radius:12px;border:2px solid #cbd5e1;cursor:pointer;display:block"></canvas>
+      <div id="mg-ins-hint" style="margin-top:8px;font-size:0.8rem;font-weight:600;color:#0f766e;text-align:center">Klik objek di gambar untuk mengintip di baliknya!</div>
+    `;
 
-    function drawTarget(p, t) {
-      const cx = p.x + p.w * 0.5;
-      const cy = p.y + p.h * 0.58;
-      ctx.save();
-      if (ev.targetType === 'cat') {
-        const wag = Math.sin(t * 0.01) * 5;
-        // Tail
-        ctx.strokeStyle = '#EA580C';
-        ctx.lineWidth = 4;
-        ctx.lineCap = 'round';
-        ctx.beginPath();
-        ctx.moveTo(cx + 12, cy + 8);
-        ctx.quadraticCurveTo(cx + 24, cy + wag, cx + 22, cy - 8 + wag);
-        ctx.stroke();
-        // Body & Head
-        ctx.fillStyle = '#F97316';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy + 6, 15, 11, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.beginPath();
-        ctx.arc(cx - 6, cy - 6, 10, 0, Math.PI * 2);
-        ctx.fill();
-        // Ears
-        ctx.beginPath();
-        ctx.moveTo(cx - 14, cy - 11); ctx.lineTo(cx - 12, cy - 21); ctx.lineTo(cx - 6, cy - 14);
-        ctx.moveTo(cx - 4, cy - 14);  ctx.lineTo(cx + 2, cy - 21);  ctx.lineTo(cx + 3, cy - 11);
-        ctx.fill();
-        // Eyes
-        ctx.fillStyle = '#0F172A';
-        ctx.beginPath();
-        ctx.arc(cx - 9, cy - 7, 1.8, 0, Math.PI * 2);
-        ctx.arc(cx - 3, cy - 7, 1.8, 0, Math.PI * 2);
-        ctx.fill();
-      } else if (ev.targetType === 'leak') {
-        // Puddle + pulsing water ring
-        const pulse = 1 + Math.sin(t * 0.012) * 0.14;
-        ctx.fillStyle = 'rgba(14, 165, 233, 0.35)';
-        ctx.beginPath();
-        ctx.ellipse(cx, cy + 12, 22 * pulse, 9 * pulse, 0, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.fillStyle = '#64748B';
-        ctx.fillRect(cx - 16, cy - 8, 32, 10);
-        ctx.fillStyle = '#0284C7';
-        ctx.beginPath();
-        ctx.arc(cx, cy + 4 + ((t * 0.03) % 8), 4, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        // Brass Key
-        const glow = 0.55 + Math.sin(t * 0.01) * 0.25;
-        ctx.fillStyle = `rgba(245, 158, 11, ${glow * 0.35})`;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.strokeStyle = '#D97706';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.arc(cx - 8, cy, 6, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.beginPath();
-        ctx.moveTo(cx - 2, cy); ctx.lineTo(cx + 15, cy);
-        ctx.moveTo(cx + 9, cy); ctx.lineTo(cx + 9, cy + 6);
-        ctx.moveTo(cx + 14, cy); ctx.lineTo(cx + 14, cy + 5);
-        ctx.stroke();
-      }
-      ctx.restore();
-    }
+    const cv = container.querySelector('#mg-ins-canvas');
+    const c = cv.getContext('2d');
+    const spots = loc.spots.map((lbl, i) => ({
+      idx: i,
+      label: lbl,
+      x: 44 + (i % 3) * 165,
+      y: i < 3 ? 62 : 158,
+      w: 112,
+      h: 64
+    }));
 
-    function drawProp(p) {
-      ctx.save();
-      ctx.translate(p.x + p.ox, p.y);
-      // Soft ground shadow
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.14)';
-      ctx.beginPath();
-      ctx.ellipse(p.w / 2, p.h - 4, p.w * 0.44, 7, 0, 0, Math.PI * 2);
-      ctx.fill();
+    function drawScene() {
+      c.clearRect(0, 0, cv.width, cv.height);
+      // Sky / upper wall & lower floor
+      c.fillStyle = loc.sky; c.fillRect(0, 0, 520, 74);
+      c.fillStyle = loc.wall; c.fillRect(0, 74, 520, 62);
+      c.fillStyle = loc.floor; c.fillRect(0, 136, 520, 114);
+      c.strokeStyle = 'rgba(15,23,42,0.12)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(0, 136); c.lineTo(520, 136); c.stroke();
 
-      if (p.id === 'pot') {
-        // Leaves
-        ctx.fillStyle = '#15803D';
-        ctx.beginPath(); ctx.ellipse(24, 24, 14, 20, -0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#16A34A';
-        ctx.beginPath(); ctx.ellipse(44, 24, 14, 20, 0.4, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#22C55E';
-        ctx.beginPath(); ctx.ellipse(34, 18, 11, 18, 0, 0, Math.PI * 2); ctx.fill();
-        // Terracotta pot
-        ctx.fillStyle = '#C2410C';
-        ctx.beginPath();
-        ctx.moveTo(14, 38); ctx.lineTo(54, 38); ctx.lineTo(48, 70); ctx.lineTo(20, 70);
-        ctx.closePath(); ctx.fill();
-        ctx.fillStyle = '#9A3412';
-        ctx.fillRect(11, 34, 46, 8);
-      } else if (p.id === 'motor') {
-        // Wheels
-        ctx.fillStyle = '#1E293B';
-        ctx.beginPath(); ctx.arc(24, 62, 13, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(84, 62, 13, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#94A3B8';
-        ctx.beginPath(); ctx.arc(24, 62, 5, 0, Math.PI * 2); ctx.fill();
-        ctx.beginPath(); ctx.arc(84, 62, 5, 0, Math.PI * 2); ctx.fill();
-        // Scooter body
-        ctx.fillStyle = '#1D4ED8';
-        ctx.beginPath();
-        ctx.roundRect(22, 34, 64, 24, 8);
-        ctx.fill();
-        ctx.fillStyle = '#0F172A';
-        ctx.beginPath();
-        ctx.roundRect(28, 28, 36, 9, 4);
-        ctx.fill();
-        // Front handlebar
-        ctx.strokeStyle = '#334155';
-        ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.moveTo(76, 36); ctx.lineTo(84, 16); ctx.lineTo(74, 14); ctx.stroke();
-        ctx.fillStyle = '#FEF08A';
-        ctx.fillRect(85, 22, 6, 8);
-      } else if (p.id === 'jemuran') {
-        // Frame
-        ctx.strokeStyle = '#64748B';
-        ctx.lineWidth = 3.5;
-        ctx.beginPath();
-        ctx.moveTo(10, 92); ctx.lineTo(10, 14); ctx.lineTo(96, 14); ctx.lineTo(96, 92);
-        ctx.moveTo(2, 92); ctx.lineTo(18, 92);
-        ctx.moveTo(88, 92); ctx.lineTo(104, 92);
-        ctx.stroke();
-        // Hanging shirts
-        const cols = ['#0284C7', '#E11D48', '#F59E0B'];
-        cols.forEach((col, i) => {
-          ctx.fillStyle = col;
-          ctx.beginPath();
-          ctx.roundRect(18 + i * 25, 20, 20, 36, 3);
-          ctx.fill();
-        });
-      } else if (p.id === 'rak') {
-        ctx.fillStyle = '#92400E';
-        ctx.fillRect(6, 10, 82, 50);
-        ctx.fillStyle = '#FEF3C7';
-        ctx.fillRect(12, 16, 70, 16);
-        ctx.fillRect(12, 38, 70, 16);
-        // Shoes
-        ctx.fillStyle = '#1E293B';
-        ctx.fillRect(16, 22, 16, 8); ctx.fillRect(38, 22, 16, 8);
-        ctx.fillStyle = '#DC2626';
-        ctx.fillRect(60, 22, 16, 8);
-        ctx.fillStyle = '#0F766E';
-        ctx.fillRect(18, 44, 18, 8); ctx.fillRect(46, 44, 18, 8);
-      } else if (p.id === 'sampah') {
-        ctx.fillStyle = '#15803D';
-        ctx.beginPath();
-        ctx.roundRect(10, 18, 42, 42, 6);
-        ctx.fill();
-        ctx.fillStyle = '#166534';
-        ctx.beginPath();
-        ctx.roundRect(6, 10, 50, 10, 4);
-        ctx.fill();
-        ctx.fillRect(24, 5, 14, 5);
-        ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.moveTo(22, 26); ctx.lineTo(22, 52);
-        ctx.moveTo(31, 26); ctx.lineTo(31, 52);
-        ctx.moveTo(40, 26); ctx.lineTo(40, 52);
-        ctx.stroke();
-      } else if (p.id === 'bangku') {
-        ctx.fillStyle = '#78350F';
-        ctx.fillRect(14, 34, 8, 20);
-        ctx.fillRect(110, 34, 8, 20);
-        ctx.fillStyle = '#B45309';
-        ctx.beginPath(); ctx.roundRect(4, 24, 124, 12, 4); ctx.fill();
-        ctx.fillStyle = '#92400E';
-        ctx.beginPath(); ctx.roundRect(8, 8, 116, 12, 4); ctx.fill();
-      }
+      spots.forEach((sp, i) => {
+        const isChecked = checked.has(i);
+        const isSecret = i === secretIdx;
+        // Shadow
+        c.fillStyle = 'rgba(15,23,42,0.12)';
+        c.beginPath(); c.ellipse(sp.x + sp.w / 2, sp.y + sp.h + 2, 46, 8, 0, 0, Math.PI * 2); c.fill();
 
-      // Label tag
-      ctx.fillStyle = p.checked ? 'rgba(15, 118, 110, 0.9)' : 'rgba(15, 23, 42, 0.78)';
-      ctx.beginPath();
-      ctx.roundRect(p.w / 2 - 42, -14, 84, 17, 6);
-      ctx.fill();
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '700 10px system-ui, sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(p.name, p.w / 2, -2);
-      ctx.restore();
-    }
-
-    function render(t) {
-      ctx.clearRect(0, 0, W, H);
-      // Sky / Wall backdrop
-      ctx.fillStyle = '#E2E8F0';
-      ctx.fillRect(0, 0, W, 138);
-      // Kos facade wall
-      ctx.fillStyle = '#F8FAFC';
-      ctx.fillRect(0, 26, W, 112);
-      ctx.fillStyle = '#C2410C';
-      ctx.fillRect(0, 0, W, 28);
-      // Doors & windows
-      for (let i = 0; i < 3; i++) {
-        const dx = 48 + i * 172;
-        ctx.fillStyle = '#92400E';
-        ctx.fillRect(dx, 56, 44, 82);
-        ctx.fillStyle = '#F59E0B';
-        ctx.beginPath(); ctx.arc(dx + 36, 98, 3, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#BAE6FD';
-        ctx.fillRect(dx + 56, 66, 48, 38);
-        ctx.strokeStyle = '#64748B';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(dx + 56, 66, 48, 38);
-      }
-      // Courtyard tiles
-      ctx.fillStyle = '#CBD5E1';
-      ctx.fillRect(0, 138, W, H - 138);
-      ctx.strokeStyle = 'rgba(100, 116, 139, 0.25)';
-      ctx.lineWidth = 1;
-      for (let gx = 0; gx < W; gx += 45) {
-        ctx.beginPath(); ctx.moveTo(gx, 138); ctx.lineTo(gx, H); ctx.stroke();
-      }
-      for (let gy = 138; gy < H; gy += 36) {
-        ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(W, gy); ctx.stroke();
-      }
-
-      // Draw secret target behind its prop
-      const sp = props[secretIdx];
-      if (sp.checked || found) {
-        drawTarget(sp, t);
-      }
-
-      // Animate & draw props
-      props.forEach((p) => {
-        p.ox += (p.targetOx - p.ox) * 0.2;
-        drawProp(p);
-      });
-
-      // Particles
-      for (let i = particles.length - 1; i >= 0; i--) {
-        const pt = particles[i];
-        pt.x += pt.vx;
-        pt.y += pt.vy;
-        pt.life -= 0.04;
-        if (pt.life <= 0) {
-          particles.splice(i, 1);
-          continue;
-        }
-        ctx.globalAlpha = pt.life;
-        ctx.fillStyle = pt.color;
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 3.5, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.globalAlpha = 1;
-      }
-
-      session.requestAnimationFrame(render);
-    }
-
-    function onPointerDown(e) {
-      if (found || session.isClosed()) return;
-      const pos = getCanvasPos(canvas, e, W, H);
-      for (let i = props.length - 1; i >= 0; i--) {
-        const p = props[i];
-        const px = p.x + p.ox;
-        if (pos.x >= px - 6 && pos.x <= px + p.w + 6 && pos.y >= p.y - 14 && pos.y <= p.y + p.h + 6) {
-          if (p.checked) return;
-          p.checked = true;
-          p.targetOx = (p.x > W / 2) ? -38 : 38;
-          checkedCount++;
-          countEl.textContent = `Diperiksa: ${checkedCount} / ${props.length}`;
-          if (i === secretIdx) {
-            found = true;
-            sfx('success');
-            spawnBurst(p.x + p.w / 2, p.y + p.h / 2, '#F59E0B');
-            hintEl.textContent = `Ketemu! ${ev.targetLabel} bersembunyi di balik ${p.name}!`;
-            session.setTimeout(() => {
-              finish({
-                won: true,
-                perfect: wrongClicks <= 2,
-                summary: `${ev.targetLabel} ditemukan di balik ${p.name} dalam ${checkedCount} langkah.`
-              });
-            }, 650);
+        if (isChecked && isSecret) {
+          // Draw revealed target!
+          c.fillStyle = '#DCFCE7';
+          c.strokeStyle = '#16A34A'; c.lineWidth = 3;
+          c.beginPath(); c.roundRect(sp.x, sp.y, sp.w, sp.h, 10); c.fill(); c.stroke();
+          const cx = sp.x + sp.w / 2, cy = sp.y + 28;
+          c.fillStyle = target.col;
+          if (target.kind === 'cat' || target.kind === 'dog') {
+            c.beginPath(); c.ellipse(cx, cy + 5, 16, 10, 0, 0, Math.PI * 2); c.fill();
+            c.beginPath(); c.arc(cx + 12, cy - 4, 9, 0, Math.PI * 2); c.fill();
+          } else if (target.kind === 'bird') {
+            c.beginPath(); c.ellipse(cx, cy + 2, 14, 10, 0, 0, Math.PI * 2); c.fill();
+            c.fillStyle = '#FACC15'; c.beginPath(); c.moveTo(cx + 12, cy); c.lineTo(cx + 22, cy + 4); c.lineTo(cx + 12, cy + 7); c.fill();
           } else {
-            wrongClicks++;
-            sfx('click');
-            spawnBurst(pos.x, pos.y, '#94A3B8');
-            const sp = props[secretIdx];
-            const dist = Math.hypot((p.x + p.w / 2) - (sp.x + sp.w / 2), (p.y + p.h / 2) - (sp.y + sp.h / 2));
-            hintEl.textContent = dist < 175 ? ev.hintNear : ev.hintFar;
+            c.beginPath(); c.roundRect(cx - 14, cy - 8, 28, 20, 5); c.fill();
           }
-          break;
+          c.fillStyle = '#15803D'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center';
+          c.fillText(`Ketemu: ${target.name}!`, cx, sp.y + sp.h - 8);
+        } else {
+          // Object card with distinct shape silhouette
+          c.fillStyle = isChecked ? '#E2E8F0' : '#FFFFFF';
+          c.strokeStyle = isChecked ? '#94A3B8' : loc.accent;
+          c.lineWidth = 2.2;
+          c.beginPath(); c.roundRect(sp.x, sp.y, sp.w, sp.h, 10); c.fill(); c.stroke();
+
+          // Distinct colored object icon block
+          c.fillStyle = isChecked ? '#CBD5E1' : loc.accent;
+          c.globalAlpha = isChecked ? 0.45 : 0.88;
+          if (i % 3 === 0) { c.beginPath(); c.arc(sp.x + sp.w / 2, sp.y + 24, 13, 0, Math.PI * 2); c.fill(); }
+          else if (i % 3 === 1) { c.beginPath(); c.roundRect(sp.x + sp.w / 2 - 18, sp.y + 13, 36, 20, 4); c.fill(); }
+          else { c.beginPath(); c.moveTo(sp.x + sp.w / 2, sp.y + 10); c.lineTo(sp.x + sp.w / 2 + 18, sp.y + 34); c.lineTo(sp.x + sp.w / 2 - 18, sp.y + 34); c.closePath(); c.fill(); }
+          c.globalAlpha = 1;
+
+          c.fillStyle = isChecked ? '#64748B' : '#1E293B';
+          c.font = 'bold 11.5px sans-serif'; c.textAlign = 'center';
+          c.fillText(isChecked ? `${sp.label} (Kosong)` : sp.label, sp.x + sp.w / 2, sp.y + sp.h - 10);
+        }
+      });
+    }
+    drawScene();
+
+    const timerId = setInterval(() => {
+      if (found) return;
+      timeLeft -= 1;
+      const tEl = container.querySelector('#mg-ins-timer');
+      if (tEl) tEl.textContent = `${timeLeft} dtk`;
+      if (timeLeft <= 0) {
+        clearInterval(timerId);
+        finish({ grade: 'B', cashDelta: 65000, repDelta: 5, moodDelta: 2, summary: `Waktu habis di ${loc.name}, ${target.name} akhirnya muncul sendiri.` });
+      }
+    }, 1000);
+    session.addCleanup(() => clearInterval(timerId));
+
+    cv.addEventListener('click', (e) => {
+      if (found) return;
+      const rect = cv.getBoundingClientRect();
+      const mx = (e.clientX - rect.left) * (cv.width / rect.width);
+      const my = (e.clientY - rect.top) * (cv.height / rect.height);
+      const hit = spots.find(sp => mx >= sp.x && mx <= sp.x + sp.w && my >= sp.y && my <= sp.y + sp.h);
+      if (!hit || checked.has(hit.idx)) return;
+      checked.add(hit.idx);
+      tries += 1;
+
+      if (hit.idx === secretIdx) {
+        found = true;
+        clearInterval(timerId);
+        if (global.JKAudio) global.JKAudio.sfx('success');
+        drawScene();
+        const grade = tries <= 2 ? 'S' : tries <= 4 ? 'A' : 'B';
+        const cash = grade === 'S' ? 240000 : grade === 'A' ? 165000 : 100000;
+        const rep = grade === 'S' ? 18 : grade === 'A' ? 12 : 7;
+        setTimeout(() => finish({ grade, cashDelta: cash, repDelta: rep, moodDelta: 6, summary: `${target.name} ditemukan di balik ${hit.label} (${loc.name})!` }), 650);
+      } else {
+        if (global.JKAudio) global.JKAudio.sfx('click');
+        drawScene();
+        const secretSp = spots[secretIdx];
+        const dist = Math.hypot(hit.x - secretSp.x, hit.y - secretSp.y);
+        const hEl = container.querySelector('#mg-ins-hint');
+        if (hEl) {
+          hEl.textContent = dist < 180
+            ? `Kosong di ${hit.label} — tapi SANGAT DEKAT dengan ${target.name}!`
+            : `Kosong di ${hit.label} — coba cek sisi lain di ${loc.name}.`;
         }
       }
-    }
-
-    canvas.addEventListener('pointerdown', onPointerDown);
-    session.onCleanup(() => canvas.removeEventListener('pointerdown', onPointerDown));
-    session.requestAnimationFrame(render);
+    });
   }
 
-  // ---------------------------------------------------------------------------
-  // ENGINE 2: PERBAIKAN TEKNIS (MCB / PIPA)
-  // ---------------------------------------------------------------------------
   function mountPerbaikan(container, ev, session, finish) {
     if (ev.variant === 'pipa') {
       mountPerbaikanPipa(container, ev, session, finish);
@@ -2409,21 +2264,24 @@
       }
     }, 100);
 
-    // Mount corresponding tactile engine
-    if (ev.type === 'inspeksi') {
+    // Mount corresponding tactile engine (supports both ev.type and ev.engine!)
+    const eng = ev.type || ev.engine || 'inspeksi';
+    if (eng === 'inspeksi') {
       mountInspeksi(bodyEl, ev, session, finish);
-    } else if (ev.type === 'perbaikan') {
+    } else if (eng === 'perbaikan') {
       mountPerbaikan(bodyEl, ev, session, finish);
-    } else if (ev.type === 'mediasi') {
+    } else if (eng === 'perbaikan_pipa') {
+      mountPerbaikanPipa(bodyEl, ev, session, finish);
+    } else if (eng === 'mediasi') {
       mountMediasi(bodyEl, ev, session, finish);
-    } else if (ev.type === 'antrean') {
+    } else if (eng === 'antrean') {
       mountAntrean(bodyEl, ev, session, finish);
-    } else if (ev.type === 'tata_ruang') {
+    } else if (eng === 'tata_ruang') {
       mountTataRuang(bodyEl, ev, session, finish);
-    } else if (ev.type === 'ronda') {
+    } else if (eng === 'ronda') {
       mountRonda(bodyEl, ev, session, finish);
     } else {
-      mountInspeksi(bodyEl, ev, session, finish);
+      mountPerbaikan(bodyEl, ev, session, finish);
     }
   }
 

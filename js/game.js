@@ -145,6 +145,65 @@
   }
 
 
+
+  const CUTSCENES = {
+    1: {
+      title: 'BABAK 1 · WARISAN RUMAH TUA',
+      npc: 'kang_asep',
+      sky: ['#1E3A8A', '#F97316'],
+      beats: [
+        { side: 'npc', expr: 'serius', text: 'Hujan semalam bikin talang air rumah kakekmu bocor lagi, Juragan. Banyak warga ragu rumah tua 4 kamar ini bisa ramai lagi.' },
+        { side: 'player', expr: 'serius', text: 'Tenang, Kang Asep. Justru dari rumah tua ini kita bakal bangun kos terbaik di seluruh kawasan pesisir!' },
+        { side: 'npc', expr: 'senang', text: 'Nah, semangat begitu yang saya suka! Tapi Pak Darmawan dari Graha Properti sudah melirik lahan ini sejak minggu lalu.' },
+        { side: 'player', expr: 'netral', text: 'Bagaimana langkah pertamamu sebagai Juragan?', choices: [
+          { label: 'Buktikan lewat kualitas kamar (+Rp 200rb modal renovasi)', cash: 200000, rep: 10, reply: 'Tepat! Renovasi rapi dan sambut 2 penghuni pertama, biar seluruh warga melihat keseriusanmu.' },
+          { label: 'Rangkul warga & Pak RT dulu (+25 Reputasi)', cash: 0, rep: 25, reply: 'Cerdas! Kalau warga dan Pak RT mendukung, Pak Darmawan tidak bakal berani macam-macam.' }
+        ]}
+      ]
+    },
+    2: {
+      title: 'BABAK 2 · KAWASAN YANG BANGKIT',
+      npc: 'bu_sari',
+      sky: ['#0284C7', '#FDE68A'],
+      beats: [
+        { side: 'npc', expr: 'senang', text: 'Juragan! Sejak kosmu ramai, warung saya ikut kebanjiran pembeli tiap sore. Anak-anak kosmu sopan-sopan semua!' },
+        { side: 'player', expr: 'senang', text: 'Syukurlah, Bu Sari! Saya memang ingin kawasan sekitar kos ini jadi tempat yang hidup dan saling menghidupi.' },
+        { side: 'npc', expr: 'kaget', text: 'Eh, tapi kemarin anak buah Pak Darmawan memotret jalanan depan kosmu. Katanya mereka mau buka apartemen saingan!' },
+        { side: 'player', expr: 'serius', text: 'Apa strategimu menanggapi kabar ini?', choices: [
+          { label: 'Buka kavling usaha bareng warga (+Rp 300rb)', cash: 300000, rep: 15, reply: 'Setuju! Dengan Warkop, Laundry, dan Taman di sekitar kos, penghuni tidak akan pernah mau pindah!' },
+          { label: 'Fokus kenyamanan & Mood penghuni (+30 Reputasi)', cash: 0, rep: 30, reply: 'Betul, pelayanan hangat itu yang tidak bisa dibeli pengembang besar!' }
+        ]}
+      ]
+    },
+    3: {
+      title: 'BABAK 3 · KONFRONTASI PAK DARMAWAN',
+      npc: 'pak_darmawan',
+      sky: ['#0F172A', '#B45309'],
+      beats: [
+        { side: 'npc', expr: 'serius', text: 'Menarik. Saya kira rumah tua ini sudah gulung tikar bulan lalu. Saya tawarkan cek kosong untuk membeli seluruh lahanmu hari ini.' },
+        { side: 'player', expr: 'serius', text: 'Kos ini bukan sekadar tanah kosong, Pak Darmawan. Ini rumah bagi puluhan warga dan penghuni saya.' },
+        { side: 'npc', expr: 'kaget', text: 'Berani juga kamu menolak Graha Properti! Baik, kalau kamu bisa menaikkan gedung ini ke Lantai 2 dengan Reputasi 180, saya mundur teratur.' },
+        { side: 'player', expr: 'senang', text: 'Bagaimana jawaban tegasmu?', choices: [
+          { label: 'Terima tantangan secara terbuka (+40 Reputasi)', cash: 0, rep: 40, reply: 'Kita lihat saja! Seluruh kota akan menyaksikan siapa Juragan sejati di sini.' },
+          { label: 'Minta kompensasi kerja sama jembatan (+Rp 500rb)', cash: 500000, rep: 15, reply: 'Cerdik juga negosiasimu. Baik, dana kemitraan saya cairkan jika kamu serius membangun!' }
+        ]}
+      ]
+    },
+    4: {
+      title: 'BABAK 4 · PERESMIAN JEMBATAN KEPULAUAN',
+      npc: 'pak_rt',
+      sky: ['#0F766E', '#F59E0B'],
+      beats: [
+        { side: 'npc', expr: 'senang', text: 'Atas nama seluruh warga, selamat Juragan! Pak Darmawan sudah mengakui kehebatanmu dan Jembatan Kepulauan resmi dibuka!' },
+        { side: 'player', expr: 'senang', text: 'Terima kasih Pak RT Hendra! Tanpa bantuan Kang Asep, Bu Sari, dan para penghuni, semua ini tak mungkin terwujud.' },
+        { side: 'npc', expr: 'senang', text: 'Kini kamu bisa terhubung dengan 6 pulau Juragan lain di seberang laut, mengintip kos mereka, dan memimpin Festival Kepulauan!' },
+        { side: 'player', expr: 'senang', text: 'Siap memimpin Kepulauan Juragan?', choices: [
+          { label: 'Resmikan Jembatan & Mulai Festival! (+Rp 600rb)', cash: 600000, rep: 50, reply: 'Sorak warga menggema di sepanjang pantai Tepi Damai! Era Juragan Kepulauan dimulai!' }
+        ]}
+      ]
+    }
+  };
+
   const DIVERSE_QUESTS = [
     { id: 'q_clean', title: 'Kamar Kinclong', desc: 'Bersihkan minimal 1 kamar hingga 100% di menu Kos.', reward: 220000, rep: 10, check: (G) => (G.rooms || []).some(r => r.cleanliness >= 100) },
     { id: 'q_up_item', title: 'Perabotan Baru', desc: 'Pasang minimal 1 perabotan (Springbed/AC/KM Dalam/Meja) di kamar mana saja.', reward: 350000, rep: 14, check: (G) => (G.rooms || []).some(r => Object.values(r.upgrades || {}).some(Boolean)) },
@@ -387,7 +446,7 @@
           const fresh = defaultGameState(prof);
           this.startGame(fresh);
           this.saveGame(true);
-          this.showTutorialStep(0);
+          this.playCutscene(1);
         });
       }
     },
@@ -612,6 +671,10 @@
         if (this.G?.pendingEvent) this.showSpontaneousStory(this.G.pendingEvent);
         else this.openPanel('missions');
       });
+      onClick('btn-cs-skip', () => {
+        const cs = $('cutscene-overlay'); if (cs) cs.classList.remove('open');
+        global.JKAudio.sfx('click');
+      });
       onClick('btn-sp-skip', () => {
         global.JKAudio.init(); global.JKAudio.sfx('click');
         const pop = $('story-popup'); if (pop) pop.classList.remove('show');
@@ -775,12 +838,14 @@
       const all = (global.JKMinigames && Array.isArray(global.JKMinigames.EVENTS)) ? global.JKMinigames.EVENTS : [];
       if (all.length === 0) return global.JKMinigames.pickEvent(this.G);
       if (!Array.isArray(this.G.seenEventIds)) this.G.seenEventIds = [];
-      let unseen = all.filter(e => !this.G.seenEventIds.includes(e.id));
-      if (unseen.length === 0) {
-        this.G.seenEventIds = [];
-        unseen = all;
-      }
-      const pick = unseen[Math.floor(Math.random() * unseen.length)];
+      // Rotate strictly across ALL 6 distinct mini-game genres so 'inspeksi' never dominates!
+      const engineOrder = ['perbaikan', 'antrean', 'mediasi', 'tata_ruang', 'ronda', 'inspeksi'];
+      const nextEng = engineOrder[this.G.seenEventIds.length % engineOrder.length];
+      let pool = all.filter(e => (e.type || e.engine) === nextEng && !this.G.seenEventIds.includes(e.id));
+      if (pool.length === 0) pool = all.filter(e => (e.type || e.engine) === nextEng);
+      if (pool.length === 0) pool = all.filter(e => !this.G.seenEventIds.includes(e.id));
+      if (pool.length === 0) { this.G.seenEventIds = []; pool = all; }
+      const pick = pool[Math.floor(Math.random() * pool.length)];
       this.G.seenEventIds.push(pick.id);
       return pick;
     },
@@ -964,6 +1029,74 @@
     },
 
     closeModal() { const m = $('modal-backdrop'); if (m) m.classList.remove('open'); },
+
+    playCutscene(actNum) {
+      const sc = CUTSCENES[actNum] || CUTSCENES[1];
+      const ov = $('cutscene-overlay');
+      if (!ov || !sc) return;
+      const npc = global.JKData.STORY_NPCS[sc.npc] || global.JKData.STORY_NPCS.kang_asep;
+      if ($('cs-act-label')) $('cs-act-label').textContent = sc.title;
+      // Illustrated atmospheric widescreen backdrop SVG
+      const bgEl = $('cs-bg');
+      if (bgEl) {
+        bgEl.innerHTML = `<svg viewBox="0 0 900 420" preserveAspectRatio="xMidYMid slice" width="100%" height="100%">
+          <defs><linearGradient id="csg" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="${sc.sky[0]}"/><stop offset="100%" stop-color="${sc.sky[1]}"/></linearGradient></defs>
+          <rect width="900" height="420" fill="url(#csg)"/>
+          <circle cx="720" cy="110" r="46" fill="#FEF08A" opacity="0.75"/>
+          <path d="M0 320 L120 260 L240 290 L380 230 L520 275 L680 220 L900 280 L900 420 L0 420 Z" fill="rgba(15,23,42,0.52)"/>
+          <rect x="110" y="210" width="90" height="140" fill="rgba(15,23,42,0.72)"/>
+          <rect x="640" y="185" width="110" height="165" fill="rgba(15,23,42,0.72)"/>
+        </svg>`;
+      }
+
+      let beatIdx = 0;
+      const renderBeat = (customReply = null) => {
+        const b = sc.beats[beatIdx];
+        const pActor = $('cs-actor-player');
+        const nActor = $('cs-actor-npc');
+        const isPlayer = !customReply && b.side === 'player';
+        if (pActor) {
+          pActor.innerHTML = global.JKAvatar.renderAvatarSVG(this.G.avatar, isPlayer ? (b.expr || 'netral') : 'netral', 112);
+          pActor.className = 'cs-actor ' + (isPlayer ? 'active' : 'dim');
+        }
+        if (nActor) {
+          nActor.innerHTML = global.JKAvatar.renderAvatarSVG(npc.avatar, !isPlayer ? (customReply ? 'senang' : (b.expr || 'netral')) : 'netral', 112);
+          nActor.className = 'cs-actor ' + (!isPlayer ? 'active' : 'dim');
+        }
+        if ($('cs-speaker')) $('cs-speaker').textContent = isPlayer ? `${this.G.playerName} (Juragan)` : `${npc.name} · ${npc.role}`;
+        if ($('cs-line')) $('cs-line').textContent = customReply || b.text;
+
+        const chWrap = $('cs-choices');
+        if (!chWrap) return;
+        if (customReply) {
+          chWrap.innerHTML = '<button type="button" class="btn btn-primary btn-sm" id="cs-finish-btn">Lanjut ke Kota</button>';
+          $('cs-finish-btn').addEventListener('click', () => { ov.classList.remove('open'); global.JKAudio.sfx('success'); });
+        } else if (b.choices) {
+          chWrap.innerHTML = b.choices.map((ch, i) => `<button type="button" class="btn btn-amber btn-sm cs-ch-btn" data-ci="${i}">${ch.label}</button>`).join('');
+          chWrap.querySelectorAll('.cs-ch-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+              const ch = b.choices[Number(btn.dataset.ci)];
+              if (ch.cash) { this.G.cash += ch.cash; notifyCash(ch.cash, 'Pilihan Cerita'); }
+              if (ch.rep) this.G.rep += ch.rep;
+              global.JKAudio.sfx('coin');
+              this.updateHud(); this.saveGame(false);
+              renderBeat(ch.reply);
+            });
+          });
+        } else {
+          chWrap.innerHTML = '<button type="button" class="btn btn-primary btn-sm" id="cs-next-btn">Lanjut &rarr;</button>';
+          $('cs-next-btn').addEventListener('click', () => {
+            global.JKAudio.sfx('click');
+            beatIdx += 1;
+            if (beatIdx >= sc.beats.length) ov.classList.remove('open');
+            else renderBeat();
+          });
+        }
+      };
+
+      ov.classList.add('open');
+      renderBeat();
+    },
 
     openStoryModal() {
       const act = global.JKData.STORY_ACTS.find(a => a.act === this.G.storyAct);
@@ -1155,12 +1288,12 @@
         ${def && def.monthlyNet ? `<div style="font-size:0.84rem;font-weight:700;color:${def.monthlyNet > 0 ? '#15803d' : '#b45309'};margin-bottom:12px">Dampak Kas per Siklus: ${fmtRp(def.monthlyNet)} · Mood ${def.moodBonus >= 0 ? '+' : ''}${def.moodBonus}</div>` : ''}
         ${!b.isPublic ? (() => {
           const mgMap = {
-            laundry:      { engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Bantu sortir & serahkan cucian penghuni tepat waktu untuk bonus omzet!' },
-            warkop:       { engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & mie warga dengan cepat untuk tip ekstra!' },
-            minimarket:   { engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Bantu antrean belanja malam penghuni kos & tetangga.' },
-            parkir_motor: { engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Atur barisan motor penghuni sebelum hujan turun.' },
-            pos_satpam:   { engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Periksa titik rawan sekitar gerbang kos bersama satpam.' },
-            taman_gazebo: { engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing kesayangan warga yang sembunyi di taman.' }
+            laundry:      { type: 'antrean', engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Bantu sortir & serahkan cucian penghuni tepat waktu untuk bonus omzet!' },
+            warkop:       { type: 'antrean', engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & mie warga dengan cepat untuk tip ekstra!' },
+            minimarket:   { type: 'antrean', engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Bantu antrean belanja malam penghuni kos & tetangga.' },
+            parkir_motor: { type: 'tata_ruang', engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Atur barisan motor penghuni sebelum hujan turun.' },
+            pos_satpam:   { type: 'ronda', engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Periksa titik rawan sekitar gerbang kos bersama satpam.' },
+            taman_gazebo: { type: 'inspeksi', engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing kesayangan warga yang sembunyi di taman.' }
           };
           const fm = mgMap[b.type];
           if (!fm) return '';
@@ -1177,12 +1310,12 @@
       if (fmgBtn) {
         fmgBtn.addEventListener('click', () => {
           const mgMap = {
-            laundry:      { id: 'fac_laundry', engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Sortir & serahkan pesanan laundry penghuni tepat waktu!' },
-            warkop:       { id: 'fac_warkop', engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & makanan warga dengan cepat!' },
-            minimarket:   { id: 'fac_mini', engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Layani antrean belanja warga sekitar!' },
-            parkir_motor: { id: 'fac_parkir', engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Tata motor penghuni agar rapi dan tidak menghalangi gerbang!' },
-            pos_satpam:   { id: 'fac_satpam', engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Cek titik rawan di sekitar kawasan kos!' },
-            taman_gazebo: { id: 'fac_taman', engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing oren yang bersembunyi di sekitar taman!' }
+            laundry:      { id: 'fac_laundry', type: 'antrean', engine: 'antrean', title: 'Shift Express Laundry Kiloan', desc: 'Sortir & serahkan pesanan laundry penghuni tepat waktu!' },
+            warkop:       { id: 'fac_warkop', type: 'antrean', engine: 'antrean', title: 'Jam Sibuk Warkop & Kafe', desc: 'Layani pesanan kopi & makanan warga dengan cepat!' },
+            minimarket:   { id: 'fac_mini', type: 'antrean', engine: 'antrean', title: 'Kasir Cepat Minimarket 24J', desc: 'Layani antrean belanja warga sekitar!' },
+            parkir_motor: { id: 'fac_parkir', type: 'tata_ruang', engine: 'tata_ruang', title: 'Rapikan Parkiran Motor', desc: 'Tata motor penghuni agar rapi dan tidak menghalangi gerbang!' },
+            pos_satpam:   { id: 'fac_satpam', type: 'ronda', engine: 'ronda', title: 'Patroli Keamanan Pos Satpam', desc: 'Cek titik rawan di sekitar kawasan kos!' },
+            taman_gazebo: { id: 'fac_taman', type: 'inspeksi', engine: 'inspeksi', title: 'Cari Kucing Oren di Taman', desc: 'Temukan kucing oren yang bersembunyi di sekitar taman!' }
           };
           const ev = mgMap[b.type];
           if (!ev) return;
@@ -1243,7 +1376,7 @@
                 <strong>${act.title}</strong>
                 <small>${act.goalText} · Hadiah ${fmtRp(act.rewardCash)}</small>
               </div>
-              <button type="button" class="btn btn-amber btn-sm" id="btn-open-act-dlg">${act.check(this.G) ? 'Klaim!' : 'Dialog'}</button>
+              <div style="display:flex;gap:5px"><button type="button" class="btn btn-soft btn-sm" id="btn-play-cs-now">Cutscene</button><button type="button" class="btn btn-amber btn-sm" id="btn-open-act-dlg">${act.check(this.G) ? 'Klaim!' : 'Target'}</button></div>
             </div>
           ` : '<p style="font-size:0.82rem;color:#15803d;font-weight:600">Semua 4 Babak Cerita Utama sudah selesai!</p>'}
           <h3 style="margin:14px 0 8px;font-size:0.9rem">Misi Juragan Beragam (${claimed.length}/${DIVERSE_QUESTS.length} selesai)</h3>
@@ -1261,6 +1394,8 @@
           }).join('')}
         `;
         this.openModal('Misi & Cerita Juragan', html);
+        const csNowBtn = $('btn-play-cs-now');
+        if (csNowBtn && act) csNowBtn.addEventListener('click', () => { this.closeModal(); this.playCutscene(act.act); });
         const actBtn = $('btn-open-act-dlg');
         if (actBtn) actBtn.addEventListener('click', () => this.openStoryModal());
         document.querySelectorAll('.btn-claim-q').forEach(btn => {
